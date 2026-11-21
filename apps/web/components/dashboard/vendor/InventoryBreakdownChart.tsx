@@ -29,8 +29,7 @@ function BarGroup({ title, rows, barClassName, colorByLabel }: BarGroupProps) {
 
       <div className="space-y-2.5">
         {rows.map((row) => {
-          const widthPercent =
-            totalInGroup === 0 ? 0 : (row.count / max) * 100;
+          const widthPercent = totalInGroup === 0 ? 0 : (row.count / max) * 100;
           const share =
             totalInGroup === 0
               ? 0
@@ -83,7 +82,9 @@ export function InventoryBreakdownChart({
   return (
     <Card className="gap-0 overflow-hidden border border-slate-200 p-0 shadow-sm ring-0">
       <div className="border-b border-slate-100 bg-gradient-to-b from-sky-50/70 to-white px-5 py-4">
-        <h3 className="text-base font-semibold text-slate-900">Inventory Mix</h3>
+        <h3 className="text-base font-semibold text-slate-900">
+          Inventory Mix
+        </h3>
         <p className="mt-0.5 text-xs text-slate-500">
           How your listed lots break down
         </p>

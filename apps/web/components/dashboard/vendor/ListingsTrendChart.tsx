@@ -21,7 +21,9 @@ export function ListingsTrendChart({ data }: ListingsTrendChartProps) {
     <Card className="gap-0 overflow-hidden border border-slate-200 p-0 shadow-sm ring-0">
       <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-gradient-to-b from-violet-50/70 to-white px-5 py-4">
         <div>
-          <h3 className="text-base font-semibold text-slate-900">Slabs Listed</h3>
+          <h3 className="text-base font-semibold text-slate-900">
+            Slabs Listed
+          </h3>
           <p className="mt-0.5 text-xs text-slate-500">
             New lots added over the last {data.length} months
           </p>

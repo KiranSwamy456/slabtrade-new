@@ -31,7 +31,7 @@ export function VendorOrdersCard({ items }: VendorOrdersCardProps) {
       </div>
 
       <CardContent className="px-5 py-5">
-        <div className="grid grid-cols-[1.5fr_1fr_1fr_auto] gap-3 border-b border-slate-100 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+        <div className="grid grid-cols-[1.5fr_1fr_1fr_6rem] gap-3 border-b border-slate-100 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
           <span>Order</span>
           <span>Buyer</span>
           <span>Amount</span>
@@ -57,7 +57,7 @@ export function VendorOrdersCard({ items }: VendorOrdersCardProps) {
             {items.map((item) => (
               <div
                 key={item.id}
-                className="grid grid-cols-[1.5fr_1fr_1fr_auto] items-center gap-3 py-3 text-sm"
+                className="grid grid-cols-[1.5fr_1fr_1fr_6rem] items-center gap-3 py-3 text-sm"
               >
                 <div>
                   <p className="font-medium text-slate-900">

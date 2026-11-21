@@ -1,45 +1,82 @@
 "use client";
 
-import { Users, ShieldCheck, Boxes } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 import { useAuthGuard } from "@/lib/auth/auth-guard";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
-
-const COLOR_STYLES = {
-  blue: {
-    bg: "bg-blue-50",
-    icon: "text-blue-600",
-    value: "text-blue-700",
-    bar: "bg-blue-500",
-  },
-  violet: {
-    bg: "bg-violet-50",
-    icon: "text-violet-600",
-    value: "text-violet-700",
-    bar: "bg-violet-500",
-  },
-  emerald: {
-    bg: "bg-emerald-50",
-    icon: "text-emerald-600",
-    value: "text-emerald-700",
-    bar: "bg-emerald-500",
-  },
-} as const;
-
-const STATS = [
-  { label: "Total Users", value: "—", icon: Users, color: "blue" as const },
-  {
-    label: "Active Roles",
-    value: "4",
-    icon: ShieldCheck,
-    color: "violet" as const,
-  },
-  { label: "Listings", value: "—", icon: Boxes, color: "emerald" as const },
-];
+import { authStorage } from "@/lib/auth/auth-storage";
+import { orderService, type AdminOrder } from "@/services/order.service";
+import { slabService, type AdminSlabListing } from "@/services/slab.service";
+import { userService, type UserListItem } from "@/services/user.service";
+import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
+import { OrderStatusCard } from "@/components/dashboard/OrderStatusCard";
+import { ProfileCard } from "@/components/dashboard/ProfileCard";
+import { AdminHero } from "@/components/dashboard/admin/AdminHero";
+import { AdminStatCards } from "@/components/dashboard/admin/AdminStatCards";
+import { LatestSubmissionsCard } from "@/components/dashboard/admin/LatestSubmissionsCard";
+import { RecentOrdersCard } from "@/components/dashboard/admin/RecentOrdersCard";
+import { UsersByRoleCard } from "@/components/dashboard/admin/UsersByRoleCard";
+import {
+  buildRoleBreakdown,
+  computeAdminMetrics,
+} from "@/components/dashboard/admin/admin-metrics";
+import {
+  buildStatusBreakdown,
+  sortNewestFirst,
+} from "@/components/dashboard/dashboard-utils";
 
 export default function AdminDashboardPage() {
   const { user } = useAuthGuard({ allowedRoles: ["admin"] });
+
+  const [users, setUsers] = useState<UserListItem[]>([]);
+  const [listings, setListings] = useState<AdminSlabListing[]>([]);
+  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+
+    const accessToken = authStorage.getAccessToken();
+
+    if (!accessToken) {
+      toast.error("Authentication required", {
+        description: "Please sign in again.",
+      });
+      setLoading(false);
+      return;
+    }
+
+    Promise.all([
+      userService.listUsers(accessToken),
+      slabService.getAdminListings(accessToken),
+      orderService.getAllOrders(accessToken),
+    ])
+      .then(([usersResponse, listingsResponse, ordersResponse]) => {
+        setUsers(usersResponse.data);
+        setListings(sortNewestFirst(listingsResponse.data));
+        setOrders(sortNewestFirst(ordersResponse.data));
+      })
+      .catch((error) => {
+        toast.error("Failed to load dashboard", {
+          description:
+            error instanceof Error ? error.message : "Something went wrong.",
+        });
+      })
+      .finally(() => setLoading(false));
+  }, [user]);
+
+  const metrics = useMemo(
+    () => computeAdminMetrics(users, listings, orders),
+    [users, listings, orders],
+  );
+  const roleRows = useMemo(() => buildRoleBreakdown(users), [users]);
+  const statusRows = useMemo(() => buildStatusBreakdown(orders), [orders]);
+  const pending = useMemo(
+    () => listings.filter((listing) => listing.approvalStatus === "Pending"),
+    [listings],
+  );
 
   if (!user) {
     return null;
@@ -47,47 +84,41 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">
-          Welcome, {user.firstName}
-        </h2>
-        <p className="mt-1 text-slate-500">
-          Here&apos;s an overview of Slab Trade.
-        </p>
-      </div>
+      <AdminHero
+        firstName={user.firstName}
+        pending={loading ? null : pending}
+      />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {STATS.map(({ label, value, icon: Icon, color }) => {
-          const styles = COLOR_STYLES[color];
+      {loading ? (
+        <DashboardSkeleton />
+      ) : (
+        <>
+          <AdminStatCards metrics={metrics} />
 
-          return (
-            <Card key={label} className="relative gap-3 overflow-hidden pt-5">
-              <div
-                className={cn("absolute inset-x-0 top-0 h-1", styles.bar)}
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <RecentOrdersCard orders={orders} />
+            </div>
+            <div className="flex flex-col gap-4">
+              <OrderStatusCard
+                rows={statusRows}
+                description="Orders across the whole marketplace"
               />
+              <ProfileCard user={user} className="flex-1" />
+            </div>
+          </div>
 
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-sm font-medium text-slate-500">
-                  {label}
-                </CardTitle>
-                <div
-                  className={cn(
-                    "flex size-9 items-center justify-center rounded-lg",
-                    styles.bg,
-                  )}
-                >
-                  <Icon className={cn("size-4.5", styles.icon)} />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <p className={cn("text-2xl font-bold", styles.value)}>
-                  {value}
-                </p>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <LatestSubmissionsCard listings={listings.slice(0, 4)} />
+            </div>
+            <UsersByRoleCard
+              rows={roleRows}
+              inactiveUsers={metrics.inactiveUsers}
+            />
+          </div>
+        </>
+      )}
     </div>
   );
 }

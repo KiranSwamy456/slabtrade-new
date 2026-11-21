@@ -1,28 +1,37 @@
 import { z } from "zod";
 
+import {
+  COUNTRIES,
+  COUNTRY_PORTS,
+  PRODUCT_CATALOG,
+  PRODUCT_CATEGORIES,
+  FINISHES,
+  getMaterialOptions,
+  hasFinish,
+} from "@/lib/catalog/slab-catalog";
+
 const THICKNESS_RANGES: Record<"2cm" | "3cm", [number, number]> = {
   "2cm": [10, 12],
   "3cm": [5, 8],
 };
 
-export const PORT_OF_LOADING_OPTIONS = [
-  "Mundra",
-  "Kandla",
-  "Nhava Sheva (JNPT)",
-  "Chennai",
-  "Kolkata",
-  "Savannah",
-  "Houston",
-  "Baltimore",
-  "New York/New Jersey",
-  "Long Beach",
-] as const;
-
 export const createSlabListingSchema = z
   .object({
-    materialName: z
-      .string()
-      .min(2, "Material name must be at least 2 characters"),
+    country: z.enum(COUNTRIES, { message: "Country is required" }),
+
+    productCategory: z.enum(PRODUCT_CATEGORIES, {
+      message: "Product is required",
+    }),
+
+    product: z
+      .string({ message: "Sub-product is required" })
+      .min(1, "Sub-product is required"),
+
+    // Required only when the catalog lists materials for this sub-product.
+    material: z.string().optional(),
+
+    // Required for stone and quartz; sinks have no finish.
+    finish: z.enum(FINISHES).optional(),
 
     thickness: z.enum(["2cm", "3cm"]),
 
@@ -59,9 +68,54 @@ export const createSlabListingSchema = z
 
     veinPattern: z.enum(["Long", "Short"]),
 
-    portOfLoading: z.enum(PORT_OF_LOADING_OPTIONS, {
-      message: "Port of loading is required",
-    }),
+    portOfLoading: z
+      .string({ message: "Port of loading is required" })
+      .min(1, "Port of loading is required"),
+  })
+  .refine(
+    (data) =>
+      (COUNTRY_PORTS[data.country] as readonly string[]).includes(
+        data.portOfLoading,
+      ),
+    {
+      message: "Port of loading must be a port in the selected country",
+      path: ["portOfLoading"],
+    },
+  )
+  .refine(
+    (data) =>
+      (PRODUCT_CATALOG[data.productCategory] as readonly string[]).includes(
+        data.product,
+      ),
+    {
+      message: "Sub-product must belong to the selected product",
+      path: ["product"],
+    },
+  )
+  .refine((data) => !hasFinish(data.productCategory) || !!data.finish, {
+    message: "Finish is required",
+    path: ["finish"],
+  })
+  .superRefine((data, ctx) => {
+    const options = getMaterialOptions(data.product, data.country);
+
+    if (options.length === 0) {
+      return;
+    }
+
+    if (!data.material) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["material"],
+        message: "Material is required",
+      });
+    } else if (!options.includes(data.material)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["material"],
+        message: "Material must be from the selected sub-product and country",
+      });
+    }
   })
   .refine((data) => data.lengthMin <= data.lengthMax, {
     message: "Length max must be greater than or equal to length min",

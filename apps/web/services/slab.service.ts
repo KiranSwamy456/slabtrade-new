@@ -1,7 +1,19 @@
 import { apiRequest, API_URL } from "@/lib/api";
+import type {
+  Country,
+  Finish,
+  ProductCategory,
+} from "@/lib/catalog/slab-catalog";
 
 export type CreateSlabListingRequest = {
-  materialName: string;
+  country: Country;
+  productCategory: ProductCategory;
+  /** Sub-product, e.g. "Granite". */
+  product: string;
+  /** Material, e.g. "Absolute Black"; stored as the listing's materialName. */
+  material?: string;
+  /** Omitted for sinks. */
+  finish?: Finish;
   thickness: "2cm" | "3cm";
   slabsPerLot: number;
   lengthMin: number;
@@ -11,17 +23,7 @@ export type CreateSlabListingRequest = {
   unitPrice: number;
   colorCategory: "Dark" | "Light" | "White";
   veinPattern: "Long" | "Short";
-  portOfLoading:
-    | "Mundra"
-    | "Kandla"
-    | "Nhava Sheva (JNPT)"
-    | "Chennai"
-    | "Kolkata"
-    | "Savannah"
-    | "Houston"
-    | "Baltimore"
-    | "New York/New Jersey"
-    | "Long Beach";
+  portOfLoading: string;
   images?: File[];
 };
 
@@ -30,7 +32,16 @@ export type SlabStatus = 0 | 1;
 
 export type SlabApprovalStatus = "Pending" | "Approved" | "Rejected";
 
-export type SlabListing = Omit<CreateSlabListingRequest, "images"> & {
+export type SlabListing = Omit<
+  CreateSlabListingRequest,
+  "images" | "product" | "material" | "finish" | "country" | "productCategory"
+> & {
+  materialName: string;
+  // Null on listings created before the country/product catalog existed.
+  country: Country | null;
+  productCategory: ProductCategory | null;
+  product: string | null;
+  finish: Finish | null;
   id: string;
   vendorId: string;
   lotsPerContainer: number;
@@ -99,7 +110,9 @@ export const slabService = {
     const formData = new FormData();
 
     Object.entries(fields).forEach(([key, value]) => {
-      formData.append(key, String(value));
+      if (value !== undefined) {
+        formData.append(key, String(value));
+      }
     });
 
     images?.forEach((file) => {

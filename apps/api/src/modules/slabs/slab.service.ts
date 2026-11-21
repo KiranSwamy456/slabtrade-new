@@ -3,14 +3,19 @@ import { SlabListing } from "@prisma/client";
 import { NotFoundError } from "@common/errors/NotFoundError";
 
 import { SlabRepository } from "./slab.repository";
-import type { ApproveSlabListingInput, CreateSlabListingInput } from "./slab.schema";
+import type {
+  ApproveSlabListingInput,
+  CreateSlabListingInput,
+} from "./slab.schema";
 
 function resolveVendorName(vendor: {
   fullName: string | null;
   firstName: string;
   lastName: string | null;
 }): string {
-  return vendor.fullName || `${vendor.firstName} ${vendor.lastName ?? ""}`.trim();
+  return (
+    vendor.fullName || `${vendor.firstName} ${vendor.lastName ?? ""}`.trim()
+  );
 }
 
 export class SlabService {
@@ -103,6 +108,10 @@ export class SlabService {
       id: listing.id,
       vendorId: listing.vendorId,
       materialName: listing.materialName,
+      productCategory: listing.productCategory,
+      product: listing.product,
+      finish: listing.finish,
+      country: listing.country,
       thickness: listing.thickness,
       slabsPerLot: listing.slabsPerLot,
       lotsPerContainer: listing.lotsPerContainer,

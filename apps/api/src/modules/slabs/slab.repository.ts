@@ -1,5 +1,6 @@
 import { prisma } from "@database/prisma";
 
+import { hasFinish } from "./slab.catalog";
 import type { CreateSlabListingInput } from "./slab.schema";
 
 export class SlabRepository {
@@ -11,7 +12,11 @@ export class SlabRepository {
     return prisma.slabListing.create({
       data: {
         vendorId,
-        materialName: data.materialName,
+        materialName: data.material || data.product,
+        productCategory: data.productCategory,
+        product: data.product,
+        finish: hasFinish(data.productCategory) ? data.finish : null,
+        country: data.country,
         thickness: data.thickness,
         slabsPerLot: data.slabsPerLot,
         lengthMin: data.lengthMin,

@@ -4,6 +4,9 @@ export type VendorMetrics = {
   totalListings: number;
   activeListings: number;
   inactiveListings: number;
+  approvedListings: number;
+  pendingListings: number;
+  rejectedListings: number;
   totalSlabs: number;
   activeRate: number;
   inventoryValue: number;
@@ -23,10 +26,14 @@ export type BreakdownRow = {
 
 export function computeVendorMetrics(listings: SlabListing[]): VendorMetrics {
   const totalListings = listings.length;
+  // Only approved + switched-on listings are visible to buyers.
   const activeListings = listings.filter(
-    (listing) => listing.status === 1,
+    (listing) => listing.status === 1 && listing.approvalStatus === "Approved",
   ).length;
   const inactiveListings = totalListings - activeListings;
+
+  const countByApproval = (status: SlabListing["approvalStatus"]) =>
+    listings.filter((listing) => listing.approvalStatus === status).length;
 
   const totalSlabs = listings.reduce(
     (sum, listing) => sum + (listing.slabsPerLot ?? 0),
@@ -54,6 +61,9 @@ export function computeVendorMetrics(listings: SlabListing[]): VendorMetrics {
     totalListings,
     activeListings,
     inactiveListings,
+    approvedListings: countByApproval("Approved"),
+    pendingListings: countByApproval("Pending"),
+    rejectedListings: countByApproval("Rejected"),
     totalSlabs,
     activeRate,
     inventoryValue,
@@ -78,7 +88,9 @@ export function buildMonthlyTrend(
     };
   });
 
-  const indexByKey = new Map(buckets.map((bucket, index) => [bucket.key, index]));
+  const indexByKey = new Map(
+    buckets.map((bucket, index) => [bucket.key, index]),
+  );
 
   for (const listing of listings) {
     const date = new Date(listing.createdAt);
@@ -103,7 +115,9 @@ export function buildColorBreakdown(listings: SlabListing[]): BreakdownRow[] {
   }));
 }
 
-export function buildThicknessBreakdown(listings: SlabListing[]): BreakdownRow[] {
+export function buildThicknessBreakdown(
+  listings: SlabListing[],
+): BreakdownRow[] {
   const thicknesses = Array.from(
     new Set(listings.map((listing) => listing.thickness)),
   ).sort();
@@ -112,12 +126,4 @@ export function buildThicknessBreakdown(listings: SlabListing[]): BreakdownRow[]
     label: thickness,
     count: listings.filter((listing) => listing.thickness === thickness).length,
   }));
-}
-
-export function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(value);
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { useAuthGuard } from "@/lib/auth/auth-guard";
-import { AccountOverviewCard } from "@/components/dashboard/AccountOverviewCard";
+import { DashboardHero } from "@/components/dashboard/DashboardHero";
+import { ProfileCard } from "@/components/dashboard/ProfileCard";
 
 export default function SupportPage() {
   const { user } = useAuthGuard({ allowedRoles: ["support"] });
@@ -12,16 +13,14 @@ export default function SupportPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900">
-          Welcome, {user.firstName}
-        </h2>
-        <p className="mt-1 text-slate-500">
-          Here&apos;s an overview of your Slab Trade account.
-        </p>
-      </div>
+      <DashboardHero
+        firstName={user.firstName}
+        subtitle="Welcome to your Slab Trade support workspace."
+      />
 
-      <AccountOverviewCard user={user} />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <ProfileCard user={user} />
+      </div>
     </div>
   );
 }

@@ -7,31 +7,36 @@ import { toast } from "sonner";
 
 /* eslint-disable @next/next/no-img-element -- local blob: preview URLs aren't supported by next/image */
 
+import { createSlabListingSchema } from "@/lib/validations/slab";
 import {
-  createSlabListingSchema,
-  PORT_OF_LOADING_OPTIONS,
-} from "@/lib/validations/slab";
-import {
-  slabService,
-  type CreateSlabListingRequest,
-} from "@/services/slab.service";
+  COUNTRIES,
+  COUNTRY_PORTS,
+  PRODUCT_CATALOG,
+  PRODUCT_CATEGORIES,
+  type Country,
+  type ProductCategory,
+  FINISHES,
+  getMaterialOptions,
+  hasFinish,
+  type Finish,
+} from "@/lib/catalog/slab-catalog";
+import { slabService } from "@/services/slab.service";
 import { authStorage } from "@/lib/auth/auth-storage";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 import { cn } from "@/lib/utils";
 
 type SlabFormData = {
-  materialName: string;
+  country: Country | "";
+  portOfLoading: string;
+  productCategory: ProductCategory | "";
+  product: string;
+  material: string;
+  finish: Finish | "";
   thickness: "2cm" | "3cm";
   slabsPerLot: string;
   lengthMin: string;
@@ -41,11 +46,15 @@ type SlabFormData = {
   unitPrice: string;
   colorCategory: "Dark" | "Light" | "White";
   veinPattern: "Long" | "Short";
-  portOfLoading: (typeof PORT_OF_LOADING_OPTIONS)[number] | "";
 };
 
 const INITIAL_FORM_DATA: SlabFormData = {
-  materialName: "",
+  country: "",
+  portOfLoading: "",
+  productCategory: "",
+  product: "",
+  material: "",
+  finish: "",
   thickness: "3cm",
   slabsPerLot: "",
   lengthMin: "",
@@ -55,7 +64,6 @@ const INITIAL_FORM_DATA: SlabFormData = {
   unitPrice: "",
   colorCategory: "Dark",
   veinPattern: "Long",
-  portOfLoading: "",
 };
 
 const THICKNESS_OPTIONS: {
@@ -78,10 +86,11 @@ const MAX_IMAGES = 8;
 const MAX_IMAGE_SIZE_MB = 5;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const SLABS_PER_LOT_RANGE: Record<SlabFormData["thickness"], [number, number]> = {
-  "2cm": [10, 12],
-  "3cm": [5, 8],
-};
+const SLABS_PER_LOT_RANGE: Record<SlabFormData["thickness"], [number, number]> =
+  {
+    "2cm": [10, 12],
+    "3cm": [5, 8],
+  };
 
 function toNumber(value: string): number | undefined {
   if (value.trim() === "") {
@@ -195,9 +204,62 @@ export default function UploadSlabsPage() {
     }));
   };
 
+  // Changing a parent dropdown clears the child, since its options change.
+  // Materials depend on the country too, so a new country clears the material.
+  const handleCountryChange = (country: Country) => {
+    setFormData((previous) => ({
+      ...previous,
+      country,
+      portOfLoading: "",
+      material: "",
+    }));
+    setErrors((previous) => ({
+      ...previous,
+      country: undefined,
+      portOfLoading: undefined,
+      material: undefined,
+    }));
+  };
+
+  const handleProductCategoryChange = (productCategory: ProductCategory) => {
+    setFormData((previous) => ({
+      ...previous,
+      productCategory,
+      product: "",
+      material: "",
+      finish: hasFinish(productCategory) ? previous.finish : "",
+    }));
+    setErrors((previous) => ({
+      ...previous,
+      productCategory: undefined,
+      product: undefined,
+      material: undefined,
+    }));
+  };
+
+  const handleProductChange = (product: string) => {
+    setFormData((previous) => ({ ...previous, product, material: "" }));
+    setErrors((previous) => ({
+      ...previous,
+      product: undefined,
+      material: undefined,
+    }));
+  };
+
+  const materialOptions = formData.product
+    ? getMaterialOptions(formData.product, formData.country || undefined)
+    : [];
+
+  const finishEnabled =
+    !!formData.productCategory && hasFinish(formData.productCategory);
+
   const validateForm = (): boolean => {
     const payload = {
-      materialName: formData.materialName,
+      country: formData.country || undefined,
+      productCategory: formData.productCategory || undefined,
+      product: formData.product || undefined,
+      material: formData.material || undefined,
+      finish: formData.finish || undefined,
       thickness: formData.thickness,
       slabsPerLot: toNumber(formData.slabsPerLot),
       lengthMin: toNumber(formData.lengthMin),
@@ -266,7 +328,11 @@ export default function UploadSlabsPage() {
 
       const response = await slabService.createSlabListing(
         {
-          materialName: formData.materialName,
+          country: formData.country as Country,
+          productCategory: formData.productCategory as ProductCategory,
+          product: formData.product,
+          material: formData.material || undefined,
+          finish: formData.finish || undefined,
           thickness: formData.thickness,
           slabsPerLot: Number(formData.slabsPerLot),
           lengthMin: Number(formData.lengthMin),
@@ -276,8 +342,7 @@ export default function UploadSlabsPage() {
           unitPrice: Number(formData.unitPrice),
           colorCategory: formData.colorCategory,
           veinPattern: formData.veinPattern,
-          portOfLoading:
-            formData.portOfLoading as CreateSlabListingRequest["portOfLoading"],
+          portOfLoading: formData.portOfLoading,
           images,
         },
         accessToken,
@@ -336,27 +401,26 @@ export default function UploadSlabsPage() {
               </p>
             </div>
 
-            <div className="mb-4 grid grid-cols-2 gap-4 max-[700px]:grid-cols-1">
+            <div className="mb-4 grid grid-cols-3 gap-4 max-[900px]:grid-cols-2 max-[600px]:grid-cols-1">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="materialName" className="text-xs text-slate-700">
-                  Material name <span className="text-red-500">*</span>
+                <Label className="text-xs text-slate-700">
+                  Country <span className="text-red-500">*</span>
                 </Label>
 
-                <Input
-                  id="materialName"
-                  type="text"
-                  placeholder="Calacatta Gold"
-                  value={formData.materialName}
-                  onChange={(event) =>
-                    handleChange("materialName", event.target.value)
+                <SearchableSelect
+                  value={formData.country}
+                  onValueChange={(value) =>
+                    handleCountryChange(value as Country)
                   }
+                  options={COUNTRIES}
+                  placeholder="Select a country"
+                  searchPlaceholder="Search countries..."
                   disabled={loading}
-                  className="h-8"
                 />
 
-                {errors.materialName && (
+                {errors.country && (
                   <small className="text-xs text-red-600">
-                    {errors.materialName}
+                    {errors.country}
                   </small>
                 )}
               </div>
@@ -366,31 +430,138 @@ export default function UploadSlabsPage() {
                   Port of loading <span className="text-red-500">*</span>
                 </Label>
 
-                <Select
+                <SearchableSelect
                   value={formData.portOfLoading}
                   onValueChange={(value) =>
-                    handleChange(
-                      "portOfLoading",
-                      value as SlabFormData["portOfLoading"],
-                    )
+                    handleChange("portOfLoading", value)
                   }
-                  disabled={loading}
-                >
-                  <SelectTrigger className="h-8 w-full">
-                    <SelectValue placeholder="Select a port" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {PORT_OF_LOADING_OPTIONS.map((port) => (
-                      <SelectItem key={port} value={port}>
-                        {port}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={
+                    formData.country ? COUNTRY_PORTS[formData.country] : []
+                  }
+                  placeholder={
+                    formData.country
+                      ? "Select a port"
+                      : "Select a country first"
+                  }
+                  searchPlaceholder="Search ports..."
+                  disabled={loading || !formData.country}
+                />
 
                 {errors.portOfLoading && (
                   <small className="text-xs text-red-600">
                     {errors.portOfLoading}
+                  </small>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-slate-700">
+                  Product <span className="text-red-500">*</span>
+                </Label>
+
+                <SearchableSelect
+                  value={formData.productCategory}
+                  onValueChange={(value) =>
+                    handleProductCategoryChange(value as ProductCategory)
+                  }
+                  options={PRODUCT_CATEGORIES}
+                  placeholder="Select a product"
+                  searchPlaceholder="Search products..."
+                  disabled={loading}
+                />
+
+                {errors.productCategory && (
+                  <small className="text-xs text-red-600">
+                    {errors.productCategory}
+                  </small>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-slate-700">
+                  Sub-product <span className="text-red-500">*</span>
+                </Label>
+
+                <SearchableSelect
+                  value={formData.product}
+                  onValueChange={handleProductChange}
+                  options={
+                    formData.productCategory
+                      ? PRODUCT_CATALOG[formData.productCategory]
+                      : []
+                  }
+                  placeholder={
+                    formData.productCategory
+                      ? "Select a sub-product"
+                      : "Select a product first"
+                  }
+                  searchPlaceholder="Search sub-products..."
+                  disabled={loading || !formData.productCategory}
+                />
+
+                {errors.product && (
+                  <small className="text-xs text-red-600">
+                    {errors.product}
+                  </small>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-slate-700">
+                  Material{" "}
+                  {materialOptions.length > 0 && (
+                    <span className="text-red-500">*</span>
+                  )}
+                </Label>
+
+                <SearchableSelect
+                  value={formData.material}
+                  onValueChange={(value) => handleChange("material", value)}
+                  options={materialOptions}
+                  placeholder={
+                    !formData.product
+                      ? "Select a sub-product first"
+                      : materialOptions.length === 0
+                        ? "No materials listed for this sub-product"
+                        : `Select a material (${materialOptions.length})`
+                  }
+                  searchPlaceholder="Search materials..."
+                  disabled={loading || materialOptions.length === 0}
+                />
+
+                {errors.material && (
+                  <small className="text-xs text-red-600">
+                    {errors.material}
+                  </small>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-slate-700">
+                  Finish{" "}
+                  {finishEnabled && <span className="text-red-500">*</span>}
+                </Label>
+
+                <SearchableSelect
+                  value={formData.finish}
+                  onValueChange={(value) =>
+                    handleChange("finish", value as Finish)
+                  }
+                  options={finishEnabled ? FINISHES : []}
+                  placeholder={
+                    !formData.productCategory
+                      ? "Select a product first"
+                      : finishEnabled
+                        ? "Select a finish"
+                        : "Not applicable for sinks"
+                  }
+                  searchPlaceholder="Search finishes..."
+                  disabled={loading || !finishEnabled}
+                />
+
+                {errors.finish && (
+                  <small className="text-xs text-red-600">
+                    {errors.finish}
                   </small>
                 )}
               </div>

@@ -147,13 +147,7 @@ function ZoomPreview({
   );
 }
 
-function SlabImageCarousel({
-  images,
-  alt,
-}: {
-  images: string[];
-  alt: string;
-}) {
+function SlabImageCarousel({ images, alt }: { images: string[]; alt: string }) {
   const [index, setIndex] = useState(0);
   const [broken, setBroken] = useState<Record<number, boolean>>({});
   const [zoom, setZoom] = useState<{
@@ -276,6 +270,7 @@ function SlabListingCard({
   const [busy, setBusy] = useState(false);
 
   const isActive = listing.status === 1;
+  const isRejected = listing.approvalStatus === "Rejected";
   const actionLabel = isActive ? "Deactivate" : "Activate";
 
   const handleConfirm = async () => {
@@ -296,17 +291,19 @@ function SlabListingCard({
         <SlabImageCarousel images={listing.images} alt={listing.materialName} />
 
         <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1">
-          <Badge
-            variant="outline"
-            className={cn(
-              "shadow-sm",
-              isActive
-                ? "bg-green-50 text-green-700 ring-1 ring-green-200"
-                : "bg-white/90 text-slate-700 ring-1 ring-slate-200",
-            )}
-          >
-            {isActive ? "Active" : "Inactive"}
-          </Badge>
+          {!isRejected && (
+            <Badge
+              variant="outline"
+              className={cn(
+                "shadow-sm",
+                isActive
+                  ? "bg-green-50 text-green-700 ring-1 ring-green-200"
+                  : "bg-white/90 text-slate-700 ring-1 ring-slate-200",
+              )}
+            >
+              {isActive ? "Active" : "Inactive"}
+            </Badge>
+          )}
 
           <Badge
             variant="outline"
@@ -333,7 +330,10 @@ function SlabListingCard({
         <div className="flex flex-wrap gap-1">
           <Badge
             variant="outline"
-            className={cn("text-[9px]", COLOR_BADGE_STYLES[listing.colorCategory])}
+            className={cn(
+              "text-[9px]",
+              COLOR_BADGE_STYLES[listing.colorCategory],
+            )}
           >
             {listing.colorCategory}
           </Badge>
@@ -343,6 +343,11 @@ function SlabListingCard({
           <Badge variant="outline" className="text-[9px] text-slate-600">
             {listing.thickness}
           </Badge>
+          {listing.finish && (
+            <Badge variant="outline" className="text-[9px] text-slate-600">
+              {listing.finish}
+            </Badge>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-1.5 text-[10px] text-slate-500">
@@ -359,6 +364,7 @@ function SlabListingCard({
         <span className="flex items-center gap-1 text-[10px] text-slate-500">
           <Anchor className="size-3 shrink-0 text-slate-400" />
           {listing.portOfLoading}
+          {listing.country && `, ${listing.country}`}
         </span>
 
         <p className="text-[10px] text-slate-400">
@@ -372,53 +378,56 @@ function SlabListingCard({
           </span>
         </p>
 
-        <AlertDialog open={open} onOpenChange={setOpen}>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant={isActive ? "outline" : "default"}
-              size="sm"
-              className="mt-1 h-7 w-full text-xs"
-            >
-              {isActive ? (
-                <PowerOff className="size-3.5" />
-              ) : (
-                <Power className="size-3.5" />
-              )}
-              {actionLabel}
-            </Button>
-          </AlertDialogTrigger>
-
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {actionLabel} this slab?
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {isActive
-                  ? `Are you sure you want to deactivate "${listing.materialName}"? Buyers will no longer see this lot until you activate it again.`
-                  : `Are you sure you want to activate "${listing.materialName}"? It will become visible to buyers right away.`}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={(event) => {
-                  event.preventDefault();
-                  void handleConfirm();
-                }}
-                disabled={busy}
-                className={cn(
-                  isActive &&
-                    "bg-red-600 text-white hover:bg-red-600/90",
-                )}
+        {isRejected ? (
+          <p className="mt-1 rounded-md bg-red-50 px-2 py-1.5 text-center text-[10px] text-red-700">
+            Rejected by admin — not visible to buyers
+          </p>
+        ) : (
+          <AlertDialog open={open} onOpenChange={setOpen}>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant={isActive ? "outline" : "default"}
+                size="sm"
+                className="mt-1 h-7 w-full text-xs"
               >
-                {busy && <Loader2 className="size-3.5 animate-spin" />}
-                Yes, {actionLabel.toLowerCase()}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+                {isActive ? (
+                  <PowerOff className="size-3.5" />
+                ) : (
+                  <Power className="size-3.5" />
+                )}
+                {actionLabel}
+              </Button>
+            </AlertDialogTrigger>
+
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{actionLabel} this slab?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {isActive
+                    ? `Are you sure you want to deactivate "${listing.materialName}"? Buyers will no longer see this lot until you activate it again.`
+                    : `Are you sure you want to activate "${listing.materialName}"? It will become visible to buyers right away.`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(event) => {
+                    event.preventDefault();
+                    void handleConfirm();
+                  }}
+                  disabled={busy}
+                  className={cn(
+                    isActive && "bg-red-600 text-white hover:bg-red-600/90",
+                  )}
+                >
+                  {busy && <Loader2 className="size-3.5 animate-spin" />}
+                  Yes, {actionLabel.toLowerCase()}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
     </Card>
   );
@@ -477,15 +486,12 @@ export default function MySlabsPage() {
       );
 
       setListings((previous) =>
-        previous.map((item) =>
-          item.id === listing.id ? response.data : item,
-        ),
+        previous.map((item) => (item.id === listing.id ? response.data : item)),
       );
 
-      toast.success(
-        nextStatus === 1 ? "Slab activated" : "Slab deactivated",
-        { description: listing.materialName },
-      );
+      toast.success(nextStatus === 1 ? "Slab activated" : "Slab deactivated", {
+        description: listing.materialName,
+      });
     } catch (error) {
       toast.error("Failed to update status", {
         description:
