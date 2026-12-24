@@ -1,23 +1,53 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { ImageOff, Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 /* eslint-disable @next/next/no-img-element -- images are served from the API's /uploads path, not next/image's domains */
 
 import { useAuthGuard } from "@/lib/auth/auth-guard";
 import { authStorage } from "@/lib/auth/auth-storage";
-import { useCart } from "@/lib/cart/cart-context";
-import { getSlabImageUrl } from "@/services/slab.service";
+import { useCart, type CartItem } from "@/lib/cart/cart-context";
+import { getSlabImageUrl, slabService } from "@/services/slab.service";
 import { orderService, type PaymentMethod } from "@/services/order.service";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+
+/** Cart photo with a placeholder if the image is missing or fails. */
+function CartItemImage({ item }: { item: CartItem }) {
+  const [broken, setBroken] = useState(false);
+
+  return (
+    <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-50 text-slate-300">
+      {item.image && !broken ? (
+        <img
+          src={getSlabImageUrl(item.image)}
+          alt={item.materialName}
+          className="size-full object-cover"
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <ImageOff className="size-5" />
+      )}
+    </div>
+  );
+}
 
 const PAYMENT_METHOD_OPTIONS: {
   value: PaymentMethod;
@@ -66,6 +96,54 @@ export default function CartPage() {
   const [shipping, setShipping] = useState<ShippingFormData>(INITIAL_SHIPPING);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("COD");
   const [loading, setLoading] = useState(false);
+  // The item waiting for "Remove from cart?" to be confirmed.
+  const [pendingRemoval, setPendingRemoval] = useState<CartItem | null>(null);
+
+  // Drop items that sold out or were removed since they were added, and
+  // refresh prices, so checkout never fails on a stale cart.
+  useEffect(() => {
+    const accessToken = authStorage.getAccessToken();
+
+    if (!user || !accessToken) {
+      return;
+    }
+
+    slabService
+      .getMarketplaceListings(accessToken)
+      .then((response) => {
+        const removed = cart.syncWithListings(response.data);
+
+        if (removed.length > 0) {
+          toast.info(
+            removed.length === 1
+              ? "1 item was removed from your cart"
+              : `${removed.length} items were removed from your cart`,
+            {
+              description: `${removed
+                .map((item) => item.materialName)
+                .join(", ")} is no longer available.`,
+            },
+          );
+        }
+      })
+      .catch(() => {
+        // Checkout still checks availability, so a failed refresh is safe.
+      });
+    // The cart is read once the listings arrive; it needn't refetch them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  const confirmRemoval = () => {
+    if (!pendingRemoval) {
+      return;
+    }
+
+    const item = pendingRemoval;
+
+    cart.removeItem(item.slabListingId);
+    setPendingRemoval(null);
+    toast.success("Removed from cart", { description: item.materialName });
+  };
 
   const handleChange = <Field extends keyof ShippingFormData>(
     field: Field,
@@ -177,22 +255,17 @@ export default function CartPage() {
           </p>
         </Card>
       ) : (
-        <form onSubmit={handlePlaceOrder} className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <form
+          onSubmit={handlePlaceOrder}
+          className="grid gap-6 lg:grid-cols-[1.4fr_1fr]"
+        >
           <Card className="w-full gap-0 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-[0_8px_30px_rgba(15,23,42,0.06)] ring-0">
             {cart.items.map((item) => (
               <div
                 key={item.slabListingId}
                 className="flex items-center gap-3 p-4"
               >
-                <div className="size-16 shrink-0 overflow-hidden rounded-md bg-slate-50">
-                  {item.image ? (
-                    <img
-                      src={getSlabImageUrl(item.image)}
-                      alt={item.materialName}
-                      className="size-full object-cover"
-                    />
-                  ) : null}
-                </div>
+                <CartItemImage item={item} />
 
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-slate-900">
@@ -214,17 +287,19 @@ export default function CartPage() {
                     type="button"
                     variant="outline"
                     size="icon-sm"
+                    aria-label={`Decrease quantity of ${item.materialName}`}
+                    disabled={item.quantity <= 1}
                     onClick={() =>
-                      cart.updateQuantity(
-                        item.slabListingId,
-                        item.quantity - 1,
-                      )
+                      cart.updateQuantity(item.slabListingId, item.quantity - 1)
                     }
                   >
                     <Minus className="size-3.5" />
                   </Button>
 
-                  <span className="w-6 text-center text-sm font-medium text-slate-900">
+                  <span
+                    aria-live="polite"
+                    className="w-6 text-center text-sm font-medium text-slate-900"
+                  >
                     {item.quantity}
                   </span>
 
@@ -232,11 +307,9 @@ export default function CartPage() {
                     type="button"
                     variant="outline"
                     size="icon-sm"
+                    aria-label={`Increase quantity of ${item.materialName}`}
                     onClick={() =>
-                      cart.updateQuantity(
-                        item.slabListingId,
-                        item.quantity + 1,
-                      )
+                      cart.updateQuantity(item.slabListingId, item.quantity + 1)
                     }
                   >
                     <Plus className="size-3.5" />
@@ -247,7 +320,8 @@ export default function CartPage() {
                     variant="ghost"
                     size="icon-sm"
                     className="ml-1 text-red-500 hover:text-red-600"
-                    onClick={() => cart.removeItem(item.slabListingId)}
+                    aria-label={`Remove ${item.materialName} from cart`}
+                    onClick={() => setPendingRemoval(item)}
                   >
                     <Trash2 className="size-3.5" />
                   </Button>
@@ -256,6 +330,35 @@ export default function CartPage() {
             ))}
           </Card>
 
+          <AlertDialog
+            open={!!pendingRemoval}
+            onOpenChange={(open) => {
+              if (!open) {
+                setPendingRemoval(null);
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove from cart?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {pendingRemoval
+                    ? `"${pendingRemoval.materialName}" (${pendingRemoval.quantity} ${pendingRemoval.quantity === 1 ? "slab" : "slabs"}) will be taken out of your cart. You can add it again from Browse.`
+                    : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep it</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={confirmRemoval}
+                  className="bg-red-600 text-white hover:bg-red-600/90"
+                >
+                  Yes, remove
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
           <div className="space-y-4">
             <Card className="space-y-3 border border-slate-200 p-4 shadow-sm ring-0">
               <h3 className="text-sm font-semibold text-slate-900">
@@ -263,7 +366,10 @@ export default function CartPage() {
               </h3>
 
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="shippingName" className="text-xs text-slate-700">
+                <Label
+                  htmlFor="shippingName"
+                  className="text-xs text-slate-700"
+                >
                   Full name
                 </Label>
                 <Input
@@ -278,7 +384,10 @@ export default function CartPage() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="shippingPhone" className="text-xs text-slate-700">
+                <Label
+                  htmlFor="shippingPhone"
+                  className="text-xs text-slate-700"
+                >
                   Phone number
                 </Label>
                 <Input
@@ -330,7 +439,10 @@ export default function CartPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="shippingCity" className="text-xs text-slate-700">
+                  <Label
+                    htmlFor="shippingCity"
+                    className="text-xs text-slate-700"
+                  >
                     City
                   </Label>
                   <Input
@@ -345,7 +457,10 @@ export default function CartPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="shippingState" className="text-xs text-slate-700">
+                  <Label
+                    htmlFor="shippingState"
+                    className="text-xs text-slate-700"
+                  >
                     State
                   </Label>
                   <Input

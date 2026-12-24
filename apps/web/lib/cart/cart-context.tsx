@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -31,12 +32,40 @@ type CartContextValue = {
   updateQuantity: (slabListingId: string, quantity: number) => void;
   removeItem: (slabListingId: string) => void;
   clear: () => void;
+  /**
+   * Drops items that are no longer for sale and refreshes the rest from the
+   * current listings. Returns the items that were dropped.
+   */
+  syncWithListings: (listings: MarketplaceSlabListing[]) => CartItem[];
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
 
 function storageKey(customerId: string): string {
   return `slabtrade_cart_${customerId}`;
+}
+
+/**
+ * Reads the saved cart, skipping any entry that is missing what the cart page
+ * needs to show it, so old or edited browser data can't break the page.
+ */
+function parseSavedCart(raw: string | null): CartItem[] {
+  const saved: unknown = raw ? JSON.parse(raw) : [];
+
+  if (!Array.isArray(saved)) {
+    return [];
+  }
+
+  return saved.filter(
+    (item): item is CartItem =>
+      typeof item === "object" &&
+      item !== null &&
+      typeof item.slabListingId === "string" &&
+      typeof item.materialName === "string" &&
+      Number.isFinite(item.unitPrice) &&
+      Number.isInteger(item.quantity) &&
+      item.quantity > 0,
+  );
 }
 
 export function CartProvider({
@@ -47,6 +76,12 @@ export function CartProvider({
   children: ReactNode;
 }) {
   const [items, setItems] = useState<CartItem[]>([]);
+  // Latest items for syncWithListings, which runs after a fetch resolves.
+  const itemsRef = useRef<CartItem[]>([]);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   useEffect(() => {
     if (!customerId) {
@@ -57,7 +92,7 @@ export function CartProvider({
     try {
       const raw = localStorage.getItem(storageKey(customerId));
 
-      setItems(raw ? (JSON.parse(raw) as CartItem[]) : []);
+      setItems(parseSavedCart(raw));
     } catch {
       setItems([]);
     }
@@ -111,9 +146,7 @@ export function CartProvider({
       quantity <= 0
         ? previous.filter((item) => item.slabListingId !== slabListingId)
         : previous.map((item) =>
-            item.slabListingId === slabListingId
-              ? { ...item, quantity }
-              : item,
+            item.slabListingId === slabListingId ? { ...item, quantity } : item,
           ),
     );
   };
@@ -125,6 +158,35 @@ export function CartProvider({
   };
 
   const clear = () => setItems([]);
+
+  const syncWithListings = (listings: MarketplaceSlabListing[]) => {
+    const byId = new Map(listings.map((listing) => [listing.id, listing]));
+    const removed = itemsRef.current.filter(
+      (item) => !byId.has(item.slabListingId),
+    );
+
+    setItems((previous) =>
+      previous.flatMap((item) => {
+        const listing = byId.get(item.slabListingId);
+
+        return listing
+          ? [
+              {
+                ...item,
+                materialName: listing.materialName,
+                unitPrice: listing.unitPrice,
+                image: listing.images[0],
+                colorCategory: listing.colorCategory,
+                thickness: listing.thickness,
+                vendorName: listing.vendorName,
+              },
+            ]
+          : [];
+      }),
+    );
+
+    return removed;
+  };
 
   const totalItems = useMemo(
     () => items.reduce((sum, item) => sum + item.quantity, 0),
@@ -146,6 +208,7 @@ export function CartProvider({
         updateQuantity,
         removeItem,
         clear,
+        syncWithListings,
       }}
     >
       {children}

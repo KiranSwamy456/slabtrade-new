@@ -7,6 +7,7 @@ import {
   Anchor,
   ChevronLeft,
   ChevronRight,
+  CopyPlus,
   ImageOff,
   Layers,
   Loader2,
@@ -378,56 +379,76 @@ function SlabListingCard({
           </span>
         </p>
 
-        {isRejected ? (
+        {isRejected && (
           <p className="mt-1 rounded-md bg-red-50 px-2 py-1.5 text-center text-[10px] text-red-700">
             Rejected by admin — not visible to buyers
           </p>
-        ) : (
-          <AlertDialog open={open} onOpenChange={setOpen}>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant={isActive ? "outline" : "default"}
-                size="sm"
-                className="mt-1 h-7 w-full text-xs"
-              >
-                {isActive ? (
-                  <PowerOff className="size-3.5" />
-                ) : (
-                  <Power className="size-3.5" />
-                )}
-                {actionLabel}
-              </Button>
-            </AlertDialogTrigger>
-
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{actionLabel} this slab?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {isActive
-                    ? `Are you sure you want to deactivate "${listing.materialName}"? Buyers will no longer see this lot until you activate it again.`
-                    : `Are you sure you want to activate "${listing.materialName}"? It will become visible to buyers right away.`}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={(event) => {
-                    event.preventDefault();
-                    void handleConfirm();
-                  }}
-                  disabled={busy}
-                  className={cn(
-                    isActive && "bg-red-600 text-white hover:bg-red-600/90",
-                  )}
-                >
-                  {busy && <Loader2 className="size-3.5 animate-spin" />}
-                  Yes, {actionLabel.toLowerCase()}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
         )}
+
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {!isRejected && (
+            <AlertDialog open={open} onOpenChange={setOpen}>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant={isActive ? "outline" : "default"}
+                  size="sm"
+                  className="h-7 min-w-24 flex-1 px-2 text-xs"
+                >
+                  {isActive ? (
+                    <PowerOff className="size-3.5" />
+                  ) : (
+                    <Power className="size-3.5" />
+                  )}
+                  {actionLabel}
+                </Button>
+              </AlertDialogTrigger>
+
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{actionLabel} this slab?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {isActive
+                      ? `Are you sure you want to deactivate "${listing.materialName}"? Buyers will no longer see this lot until you activate it again.`
+                      : `Are you sure you want to activate "${listing.materialName}"? It will become visible to buyers right away.`}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+
+                <AlertDialogFooter>
+                  <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={(event) => {
+                      event.preventDefault();
+                      void handleConfirm();
+                    }}
+                    disabled={busy}
+                    className={cn(
+                      isActive && "bg-red-600 text-white hover:bg-red-600/90",
+                    )}
+                  >
+                    {busy && <Loader2 className="size-3.5 animate-spin" />}
+                    Yes, {actionLabel.toLowerCase()}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
+
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="h-7 min-w-24 flex-1 px-2 text-xs"
+          >
+            <Link
+              href={`/vendor/upload-slabs?duplicate=${listing.id}`}
+              aria-label={`Duplicate ${listing.materialName}`}
+              title="Start a new lot with these details"
+            >
+              <CopyPlus className="size-3.5" />
+              Duplicate
+            </Link>
+          </Button>
+        </div>
       </div>
     </Card>
   );
@@ -515,12 +536,14 @@ export default function MySlabsPage() {
           </p>
         </div>
 
-        <Button asChild className="h-8">
-          <Link href="/vendor/upload-slabs">
-            <Plus className="size-4" />
-            Upload slabs
-          </Link>
-        </Button>
+        {listings.length > 0 && (
+          <Button asChild className="h-8">
+            <Link href="/vendor/upload-slabs">
+              <Plus className="size-4" />
+              Create slab
+            </Link>
+          </Button>
+        )}
       </div>
 
       {loading ? (
@@ -530,20 +553,23 @@ export default function MySlabsPage() {
           ))}
         </div>
       ) : listings.length === 0 ? (
-        <Card className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center shadow-none ring-0">
-          <Layers className="size-8 text-slate-300" />
+        <Card className="relative flex flex-col items-center gap-3 overflow-hidden rounded-2xl border border-dashed border-primary/25 bg-[linear-gradient(135deg,#e2f0ed_0%,#f6fbfa_55%,#ffffff_100%)] px-6 py-16 text-center shadow-none ring-0">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-white text-primary shadow-sm ring-1 ring-primary/15">
+            <Layers className="size-7" />
+          </span>
           <div>
-            <p className="text-sm font-semibold text-slate-900">
-              No slabs listed yet
+            <p className="text-base font-semibold text-slate-900">
+              No slabs yet
             </p>
-            <p className="mt-1 text-sm text-slate-500">
-              Upload your first lot to get it in front of buyers.
+            <p className="mt-1 max-w-sm text-sm text-slate-500">
+              Create your first slab lot. Once an admin approves it, buyers can
+              find it on the marketplace.
             </p>
           </div>
-          <Button asChild className="mt-2 h-8">
+          <Button asChild className="mt-2 h-10 rounded-xl px-5">
             <Link href="/vendor/upload-slabs">
               <Plus className="size-4" />
-              Upload slabs
+              Create slab
             </Link>
           </Button>
         </Card>

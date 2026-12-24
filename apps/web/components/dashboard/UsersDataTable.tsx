@@ -41,6 +41,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import type { UserListItem } from "@/services/user.service";
 
 const ROLE_BADGE_STYLES: Record<string, string> = {
@@ -100,6 +110,9 @@ export function UsersDataTable({
   onToggleStatus,
   onEdit,
 }: UsersDataTableProps) {
+  // Deactivating locks the user out, so it is confirmed first.
+  const [pendingDeactivate, setPendingDeactivate] =
+    useState<UserListItem | null>(null);
   const [sorting, setSorting] = useState<SortingState>([
     { id: "createdAt", desc: true },
   ]);
@@ -109,8 +122,7 @@ export function UsersDataTable({
     () => [
       {
         id: "name",
-        accessorFn: (user) =>
-          `${user.firstName} ${user.lastName ?? ""}`.trim(),
+        accessorFn: (user) => `${user.firstName} ${user.lastName ?? ""}`.trim(),
         header: ({ column }) => (
           <SortableHeader
             label="Name"
@@ -174,7 +186,9 @@ export function UsersDataTable({
           return (
             <Badge
               variant="secondary"
-              className={ROLE_BADGE_STYLES[role] ?? "bg-slate-100 text-slate-700"}
+              className={
+                ROLE_BADGE_STYLES[role] ?? "bg-slate-100 text-slate-700"
+              }
             >
               {role}
             </Badge>
@@ -253,7 +267,11 @@ export function UsersDataTable({
 
                 <DropdownMenuItem
                   className="text-xs"
-                  onClick={() => onToggleStatus?.(user)}
+                  onClick={() =>
+                    user.isActive
+                      ? setPendingDeactivate(user)
+                      : onToggleStatus?.(user)
+                  }
                 >
                   {user.isActive ? (
                     <>
@@ -356,7 +374,10 @@ export function UsersDataTable({
                 <TableRow key={row.id}>
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext(),
+                      )}
                     </TableCell>
                   ))}
                 </TableRow>
@@ -407,6 +428,40 @@ export function UsersDataTable({
           </div>
         )}
       </div>
+
+      <AlertDialog
+        open={!!pendingDeactivate}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingDeactivate(null);
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deactivate this user?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDeactivate
+                ? `${pendingDeactivate.fullName || pendingDeactivate.email} won't be able to sign in until you activate them again. Their orders and listings stay as they are.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-600/90"
+              onClick={() => {
+                if (pendingDeactivate) {
+                  onToggleStatus?.(pendingDeactivate);
+                }
+                setPendingDeactivate(null);
+              }}
+            >
+              Yes, deactivate
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

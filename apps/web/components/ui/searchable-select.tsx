@@ -15,6 +15,9 @@ interface SearchableSelectProps {
   emptyText?: string;
   disabled?: boolean;
   className?: string;
+  /** Pass with onOpenChange to open or close the list from outside. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** A dropdown with a search box, for option lists too long to scan. */
@@ -27,10 +30,15 @@ function SearchableSelect({
   emptyText = "No results found.",
   disabled,
   className,
+  open: openProp,
+  onOpenChange,
 }: SearchableSelectProps) {
-  const [open, setOpen] = React.useState(false);
+  const [internalOpen, setInternalOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [highlighted, setHighlighted] = React.useState(0);
+
+  const isControlled = openProp !== undefined;
+  const open = isControlled ? openProp : internalOpen;
 
   const filtered = React.useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -40,17 +48,30 @@ function SearchableSelect({
       : options;
   }, [options, query]);
 
-  const handleOpenChange = (next: boolean) => {
-    setOpen(next);
-
-    if (next) {
-      setQuery("");
-      setHighlighted(Math.max(0, options.indexOf(value)));
+  const setOpen = (next: boolean) => {
+    if (!isControlled) {
+      setInternalOpen(next);
     }
+
+    onOpenChange?.(next);
+  };
+
+  // The search is cleared on close, so a list opened from outside starts empty.
+  const handleOpenChange = (next: boolean) => {
+    if (next) {
+      setHighlighted(Math.max(0, options.indexOf(value)));
+    } else {
+      setQuery("");
+      setHighlighted(0);
+    }
+
+    setOpen(next);
   };
 
   const select = (option: string) => {
     onValueChange(option);
+    setQuery("");
+    setHighlighted(0);
     setOpen(false);
   };
 
