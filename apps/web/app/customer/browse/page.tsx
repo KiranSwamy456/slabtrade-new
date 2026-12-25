@@ -220,16 +220,12 @@ function ListingCardSkeleton() {
   return (
     <Card className="w-full gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-[0_8px_30px_rgba(15,23,42,0.06)] ring-0">
       <Skeleton className="aspect-[4/3] w-full rounded-none" />
-      <div className="space-y-2.5 p-4">
+      <div className="space-y-2 p-3">
         <Skeleton className="h-4 w-2/3" />
         <Skeleton className="h-3 w-1/2" />
-        <div className="flex gap-1.5">
-          <Skeleton className="h-5 w-12 rounded-full" />
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <Skeleton className="h-5 w-10 rounded-full" />
-        </div>
+        <Skeleton className="h-3 w-3/4" />
         <Skeleton className="h-5 w-24" />
-        <Skeleton className="h-9 w-full rounded-full" />
+        <Skeleton className="h-8 w-full rounded-full" />
       </div>
     </Card>
   );
@@ -445,7 +441,6 @@ function ListingCard({
   const image = listing.images[0];
   const showFallback = !image || broken;
   const imageUrl = image ? getSlabImageUrl(image) : undefined;
-  const path = productPath(listing);
 
   const handleMouseMove = (event: MouseEvent<HTMLImageElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -514,7 +509,7 @@ function ListingCard({
         />
       )}
 
-      <div className="flex flex-1 flex-col gap-2.5 p-4">
+      <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="min-w-0">
           <button
             type="button"
@@ -525,7 +520,9 @@ function ListingCard({
             {listing.materialName}
           </button>
           <p className="mt-0.5 truncate text-xs text-slate-500">
-            {[path, listing.vendorName].filter(Boolean).join(" · ")}
+            {[listing.product || listing.productCategory, listing.vendorName]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </div>
 
@@ -548,9 +545,7 @@ function ListingCard({
           </div>
         </dl>
 
-        <SlabTags listing={listing} />
-
-        <div className="mt-auto space-y-2.5 border-t border-slate-100 pt-3">
+        <div className="mt-auto space-y-2 border-t border-slate-100 pt-2.5">
           <div className="flex items-baseline justify-between gap-2">
             <p className="text-base font-bold text-slate-900">
               {formatPrice(listing.unitPrice)}
@@ -1176,7 +1171,7 @@ export default function BrowseSlabsPage() {
         <div
           aria-busy
           aria-label="Loading slabs"
-          className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+          className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-4"
         >
           {Array.from({ length: 8 }).map((_, index) => (
             <ListingCardSkeleton key={index} />
@@ -1229,7 +1224,7 @@ export default function BrowseSlabsPage() {
           </div>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-4">
           {filteredListings.map((listing) => (
             <ListingCard
               key={listing.id}
