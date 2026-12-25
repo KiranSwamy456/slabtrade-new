@@ -20,7 +20,6 @@ import {
   Eye,
   ImageOff,
   Images,
-  Link2,
   Minus,
   Package,
   Plus,
@@ -93,16 +92,6 @@ const EMPTY_FILTERS: BrowseFilters = {
   finish: "",
 };
 
-/** Short names for the filters in the page URL, so a link can be shared. */
-const QUERY_KEYS: Record<keyof BrowseFilters, string> = {
-  productCategory: "category",
-  product: "product",
-  material: "material",
-  country: "country",
-  portOfLoading: "port",
-  finish: "finish",
-};
-
 const LAST_FILTERS_KEY = "slabtrade_browse_filters";
 
 /** The last filters are remembered per customer, like the cart. */
@@ -115,7 +104,7 @@ function lastFiltersKey(): string | null {
 const isOneOf = (value: string, allowed: readonly string[]) =>
   allowed.includes(value);
 
-/** Keeps only values the catalog knows, so an old or edited link is safe. */
+/** Keeps only values the catalog knows, so old saved filters are safe. */
 function cleanFilters(
   raw: Partial<Record<keyof BrowseFilters, unknown>>,
 ): BrowseFilters {
@@ -147,35 +136,6 @@ function cleanFilters(
       ? (text(raw.finish) as Finish)
       : "",
   };
-}
-
-const FILTER_FIELDS = Object.keys(QUERY_KEYS) as (keyof BrowseFilters)[];
-
-function filtersFromUrl(search: string): BrowseFilters | null {
-  const params = new URLSearchParams(search);
-  const raw: Partial<Record<keyof BrowseFilters, string>> = {};
-
-  for (const field of FILTER_FIELDS) {
-    const value = params.get(QUERY_KEYS[field]);
-
-    if (value) {
-      raw[field] = value;
-    }
-  }
-
-  return Object.keys(raw).length > 0 ? cleanFilters(raw) : null;
-}
-
-function filtersToQuery(filters: BrowseFilters): string {
-  const params = new URLSearchParams();
-
-  for (const field of FILTER_FIELDS) {
-    if (filters[field]) {
-      params.set(QUERY_KEYS[field], filters[field]);
-    }
-  }
-
-  return params.toString();
 }
 
 const COLOR_BADGE_STYLES: Record<
@@ -873,45 +833,35 @@ export default function BrowseSlabsPage() {
     return counts;
   }, [listings, filters.country, filters.portOfLoading, filters.finish]);
 
-  // A shared link wins; otherwise the buyer's last filters come back.
+  // The buyer's last filters come back. Filters are kept out of the URL,
+  // so a link left over from when they were in it is tidied away.
   useEffect(() => {
     if (!user || filtersReady) {
       return;
     }
 
-    const fromUrl = filtersFromUrl(window.location.search);
+    if (window.location.search) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
 
-    if (fromUrl) {
-      setFilters(fromUrl);
-    } else {
-      try {
-        const key = lastFiltersKey();
-        const saved = key ? localStorage.getItem(key) : null;
+    try {
+      const key = lastFiltersKey();
+      const saved = key ? localStorage.getItem(key) : null;
 
-        if (saved) {
-          setFilters(cleanFilters(JSON.parse(saved)));
-        }
-      } catch {
-        // Unreadable saved filters: start from all products.
+      if (saved) {
+        setFilters(cleanFilters(JSON.parse(saved)));
       }
+    } catch {
+      // Unreadable saved filters: start from all products.
     }
 
     setFiltersReady(true);
   }, [user, filtersReady]);
 
-  // Keep the URL and the saved filters in step with the page.
+  // Remember the filters for this buyer's next visit.
   useEffect(() => {
     if (!filtersReady) {
       return;
-    }
-
-    const query = filtersToQuery(filters);
-    const url = query
-      ? `${window.location.pathname}?${query}`
-      : window.location.pathname;
-
-    if (url !== window.location.pathname + window.location.search) {
-      window.history.replaceState(null, "", url);
     }
 
     try {
@@ -921,7 +871,7 @@ export default function BrowseSlabsPage() {
         localStorage.setItem(key, JSON.stringify(filters));
       }
     } catch {
-      // Storage blocked: the URL still holds the filters.
+      // Storage blocked: the filters just aren't remembered.
     }
   }, [filters, filtersReady]);
 
@@ -970,19 +920,6 @@ export default function BrowseSlabsPage() {
     // The cart is read once the listings arrive; it needn't refetch them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
-
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      toast.success("Link copied", {
-        description: "Anyone you send it to sees these same filters.",
-      });
-    } catch {
-      toast.error("Couldn't copy the link", {
-        description: "Copy it from the address bar instead.",
-      });
-    }
-  };
 
   const clearAllFilters = () => setFilters(EMPTY_FILTERS);
 
@@ -1143,26 +1080,15 @@ export default function BrowseSlabsPage() {
           </div>
 
           {hasFilters && (
-            <div className="flex items-center gap-1 self-end sm:self-auto">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 rounded-lg text-xs"
-                onClick={() => void handleCopyLink()}
-              >
-                <Link2 className="size-3.5" />
-                Copy link
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 rounded-lg text-xs"
-                onClick={clearAllFilters}
-              >
-                <X className="size-3.5" />
-                Clear all filters
-              </Button>
-            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 self-end rounded-lg text-xs sm:self-auto"
+              onClick={clearAllFilters}
+            >
+              <X className="size-3.5" />
+              Clear all filters
+            </Button>
           )}
         </div>
       </Card>
