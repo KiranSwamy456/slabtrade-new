@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { SiteChrome } from "@/components/site/SiteChrome";
+import { fadeUp } from "@/components/site/enter";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { PageTransition } from "@/components/site/PageTransition";
 import { RevealImage, SIZE_PRESETS } from "@/components/site/OptimizedImage";
@@ -28,12 +29,6 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function SellerPage() {
   const reduceMotion = useReducedMotion();
-
-  const fadeUp = (delay = 0) => ({
-    initial: reduceMotion ? false : { opacity: 0, y: 28 },
-    animate: { opacity: 1, y: 0 },
-    transition: reduceMotion ? { duration: 0 } : { duration: 0.7, ease, delay },
-  });
 
   const reveal = (delay = 0) => ({
     initial: reduceMotion ? false : { opacity: 0, y: 36 },

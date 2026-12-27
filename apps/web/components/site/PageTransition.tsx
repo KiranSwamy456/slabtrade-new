@@ -1,20 +1,7 @@
-"use client";
-
 import type { ReactNode } from "react";
-import { motion, useReducedMotion } from "motion/react";
 
-const ease = [0.22, 1, 0.36, 1] as const;
-
+/** Fades the page in as it opens. Plain CSS (.page-enter in globals.css), so the
+ * page shows as soon as it paints instead of waiting for the scripts to load. */
 export function PageTransition({ children }: { children: ReactNode }) {
-  const reduceMotion = useReducedMotion();
-
-  return (
-    <motion.div
-      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={reduceMotion ? { duration: 0 } : { duration: 0.45, ease }}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className="page-enter">{children}</div>;
 }

@@ -31,6 +31,7 @@ import { LogoMark } from "@/components/site/MarketingLogo";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { HeroBackgroundImage, OptimizedImage, SIZE_PRESETS } from "@/components/site/OptimizedImage";
 import { AnimatedStat } from "@/components/site/AnimatedStat";
+import { fadeUp } from "@/components/site/enter";
 import { MagneticButton } from "@/components/site/MagneticButton";
 import { OriginMarquee } from "@/components/site/OriginMarquee";
 import { SplitText } from "@/components/site/SplitText";
@@ -139,12 +140,6 @@ export default function Home() {
     };
   }, [testimonialApi]);
 
-  const fadeUp = (delay = 0) => ({
-    initial: reduceMotion ? false : { opacity: 0, y: 28 },
-    animate: { opacity: 1, y: 0 },
-    transition: reduceMotion ? { duration: 0 } : { duration: 0.7, ease, delay },
-  });
-
   const reveal = (delay = 0) => ({
     initial: reduceMotion ? false : { opacity: 0, y: 36 },
     whileInView: { opacity: 1, y: 0 },
@@ -245,12 +240,7 @@ export default function Home() {
         >
           <div className="max-w-2xl">
             <motion.div className="mb-6 flex items-center gap-3 text-[11px] font-bold tracking-[0.22em] text-[#6fc4bf] uppercase sm:mb-8" {...fadeUp(0.1)}>
-              <motion.span
-                className="h-px origin-left bg-[#6fc4bf]"
-                initial={reduceMotion ? false : { width: 0 }}
-                animate={{ width: 40 }}
-                transition={reduceMotion ? { duration: 0 } : { duration: 0.8, delay: 0.2, ease }}
-              />
+              <span className="enter-line h-px w-10 origin-left bg-[#6fc4bf]" />
               The better way to buy stone
             </motion.div>
 

@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { SiteChrome } from "@/components/site/SiteChrome";
+import { fadeUp } from "@/components/site/enter";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { PageTransition } from "@/components/site/PageTransition";
 import { ProductCard, ProductSkeleton } from "@/components/site/ProductCard";
 import { filterProducts, originOptions, products, toneOptions, typeOptions } from "@/lib/products";
-
-const ease = [0.22, 1, 0.36, 1] as const;
 
 export default function BuyerPage() {
   const [query, setQuery] = useState("");
@@ -18,7 +17,6 @@ export default function BuyerPage() {
   const [type, setType] = useState("all");
   const [ready, setReady] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     const timer = setTimeout(() => setReady(true), 280);
@@ -29,12 +27,6 @@ export default function BuyerPage() {
     () => filterProducts({ query, origin, tone, type }),
     [query, origin, tone, type],
   );
-
-  const fadeUp = (delay = 0) => ({
-    initial: reduceMotion ? false : { opacity: 0, y: 28 },
-    animate: { opacity: 1, y: 0 },
-    transition: reduceMotion ? { duration: 0 } : { duration: 0.7, ease, delay },
-  });
 
   const hasFilters = query || origin !== "all" || tone !== "all" || type !== "all";
 

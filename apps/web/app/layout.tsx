@@ -7,8 +7,9 @@ import "./globals.css";
 
 const poppins = Poppins({
   subsets: ["latin"],
-  weight: ["100", "200", "300", "400", "500", "600", "700", "800", "900"],
-  style: ["normal", "italic"],
+  // Only the weights the app uses (normal, medium, semibold, bold). Each weight
+  // is its own file and every page downloads them all up front.
+  weight: ["400", "500", "600", "700"],
   variable: "--font-poppins",
   display: "swap",
 });

@@ -101,27 +101,11 @@ interface HeroBackgroundImageProps {
   alt: string;
 }
 
+/** Hero photo that fades in and slowly drifts. Plain CSS (.hero-bg-enter in
+ * globals.css), so it shows as soon as it loads instead of after the scripts. */
 export function HeroBackgroundImage({ src, alt }: HeroBackgroundImageProps) {
-  const reduceMotion = useReducedMotion();
-
   return (
-    <motion.div
-      className="absolute inset-0"
-      initial={reduceMotion ? false : { scale: 1.12, opacity: 0 }}
-      animate={
-        reduceMotion
-          ? { scale: 1, opacity: 1 }
-          : { scale: [1.06, 1.12, 1.06], opacity: 1 }
-      }
-      transition={
-        reduceMotion
-          ? { duration: 0 }
-          : {
-              opacity: { duration: 1.1, ease },
-              scale: { duration: 22, repeat: Infinity, ease: "easeInOut" },
-            }
-      }
-    >
+    <div className="hero-bg-enter absolute inset-0">
       <OptimizedImage
         src={src}
         alt={alt}
@@ -130,6 +114,6 @@ export function HeroBackgroundImage({ src, alt }: HeroBackgroundImageProps) {
         priority
         quality={75}
       />
-    </motion.div>
+    </div>
   );
 }

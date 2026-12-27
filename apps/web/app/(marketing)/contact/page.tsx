@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { ArrowRight, Check, MapPin, Phone, Printer } from "lucide-react";
 import { SiteChrome } from "@/components/site/SiteChrome";
+import { fadeUp } from "@/components/site/enter";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { PageTransition } from "@/components/site/PageTransition";
-
-const ease = [0.22, 1, 0.36, 1] as const;
 
 const ADDRESS_QUERY = encodeURIComponent("3016 Polar Ln #208, Cedar Park, TX 78613, USA");
 
@@ -15,18 +14,11 @@ export default function ContactPage() {
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [material, setMaterial] = useState("");
-  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setMaterial(params.get("material") || "");
   }, []);
-
-  const fadeUp = (delay = 0) => ({
-    initial: reduceMotion ? false : { opacity: 0, y: 28 },
-    animate: { opacity: 1, y: 0 },
-    transition: reduceMotion ? { duration: 0 } : { duration: 0.7, ease, delay },
-  });
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,9 +97,7 @@ export default function ContactPage() {
 
           <motion.div
             className="surface-card border border-[#c5d8dc]/70 bg-[#d7efed] p-6 sm:p-8 md:p-12"
-            initial={reduceMotion ? false : { opacity: 0, y: 32, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={reduceMotion ? { duration: 0 } : { duration: 0.75, ease, delay: 0.2 }}
+            {...fadeUp(0.2)}
           >
             <p className="mb-8 font-serif text-3xl tracking-[-0.03em]">Tell us a little more.</p>
             {sent ? (

@@ -143,9 +143,8 @@
 
 /*
  * "Ocean stone" brand — scoped to the public marketing pages only.
- * These classes are only ever used inside app/(marketing)/*, which
- * redefines --font-sans/--font-display locally (see (marketing)/layout.tsx),
- * so this block never affects dashboards, login, or register.
+ * These classes are only ever used inside app/(marketing)/*, so this block
+ * never affects dashboards, login, or register.
  */
 @layer components {
   /* Soft brand-tinted background for the authenticated dashboard pages,
@@ -239,9 +238,29 @@
     animation: marquee 32s linear infinite;
   }
 
-  .custom-cursor-active,
-  .custom-cursor-active * {
-    cursor: none !important;
+  /* Entrance animations for the first screen of the public pages. They are
+   * plain CSS so they play as soon as the page paints. Run from JavaScript,
+   * the hero stayed blank until the scripts had loaded (2-3 s on a first visit). */
+  [data-enter] {
+    animation: enter-up 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .enter-word {
+    animation: enter-word 0.9s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .enter-line {
+    animation: enter-line 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.2s backwards;
+  }
+
+  .page-enter {
+    animation: enter-page 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .hero-bg-enter {
+    animation:
+      enter-fade 1.1s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+      hero-drift 22s ease-in-out infinite;
   }
 
   .grain-overlay {
@@ -263,8 +282,57 @@
   }
 }
 
+@keyframes enter-up {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+
+@keyframes enter-page {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes enter-word {
+  from {
+    opacity: 0;
+    transform: translateY(110%);
+    filter: blur(8px);
+  }
+}
+
+@keyframes enter-line {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hero-drift {
+  0%,
+  100% {
+    transform: scale(1.06);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee {
+  .animate-marquee,
+  [data-enter],
+  .enter-word,
+  .enter-line,
+  .page-enter,
+  .hero-bg-enter {
     animation: none;
   }
 }

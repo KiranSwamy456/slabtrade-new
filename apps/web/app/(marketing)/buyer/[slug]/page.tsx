@@ -2,23 +2,22 @@
 
 import { useState, type MouseEvent } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { ArrowLeft, ArrowRight, MapPin, Sparkles } from "lucide-react";
 import { notFound, useParams } from "next/navigation";
 import { SiteChrome } from "@/components/site/SiteChrome";
+import { fadeUp } from "@/components/site/enter";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { PageTransition } from "@/components/site/PageTransition";
 import { OptimizedImage, RevealImage, SIZE_PRESETS } from "@/components/site/OptimizedImage";
 import { enquireHref, getProductBySlug, products, productHref } from "@/lib/products";
 
-const ease = [0.22, 1, 0.36, 1] as const;
 const MAGNIFIER_ZOOM = 2.5;
 
 export default function ProductDetailPage() {
   const params = useParams<{ slug: string | string[] }>();
   const slug = Array.isArray(params?.slug) ? params.slug[0] : params?.slug;
   const product = getProductBySlug(slug);
-  const reduceMotion = useReducedMotion();
   const [activeImage, setActiveImage] = useState(0);
   const [magnifier, setMagnifier] = useState<{ x: number; y: number } | null>(
     null,
@@ -52,12 +51,6 @@ export default function ProductDetailPage() {
     ["Origin", product.origin],
     ["Character", product.tone],
   ];
-
-  const fadeUp = (delay = 0) => ({
-    initial: reduceMotion ? false : { opacity: 0, y: 24 },
-    animate: { opacity: 1, y: 0 },
-    transition: reduceMotion ? { duration: 0 } : { duration: 0.65, ease, delay },
-  });
 
   return (
     <PageTransition>
