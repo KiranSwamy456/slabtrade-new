@@ -1,133 +1,36 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import type { Server } from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { after, before, beforeEach, test } from "node:test";
+import { test } from "node:test";
 
-import app from "../src/app";
-import { generateAccessToken } from "../src/common/utils/jwt";
 import { prisma } from "../src/database/prisma";
 
-let server: Server;
-let base = "";
-const roles: Record<string, string> = {};
-
-type Person = { id: string; token: string };
-let vendor: Person;
-let otherVendor: Person;
-let homeless: Person;
-let admin: Person;
-let admin2: Person;
-let customer: Person;
+import {
+  admin,
+  admin2,
+  api,
+  customer,
+  homeless,
+  inbox,
+  lot,
+  otherVendor,
+  person,
+  roles,
+  vendor,
+  type Person,
+} from "./helpers";
 
 let counter = 0;
-
-async function person(role: string, country?: string, isActive = true) {
-  counter += 1;
-  const user = await prisma.user.create({
-    data: {
-      firstName: role,
-      lastName: `No${counter}`,
-      email: `${role}${counter}@test.local`.toLowerCase(),
-      password: "x",
-      roleId: roles[role],
-      country,
-      isActive,
-    },
-  });
-
-  return {
-    id: user.id,
-    token: generateAccessToken({ userId: user.id, email: user.email, role }),
-  };
-}
-
-async function api(
-  who: Person | null,
-  method: string,
-  url: string,
-  body?: unknown,
-) {
-  const form = body instanceof FormData;
-  const response = await fetch(base + url, {
-    method,
-    headers: {
-      ...(who && { Authorization: `Bearer ${who.token}` }),
-      ...(body && !form ? { "Content-Type": "application/json" } : {}),
-    },
-    body: form ? body : body ? JSON.stringify(body) : undefined,
-  });
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return { status: response.status, body: (await response.json()) as any };
-}
-
-const PORTS = { India: "Mundra", Italy: "Genoa", USA: "Houston" };
-
-function lot(country: keyof typeof PORTS, extra: Record<string, string> = {}) {
-  const form = new FormData();
-  const fields = {
-    country,
-    portOfLoading: PORTS[country],
-    productCategory: "Sinks",
-    product: "Stainless Steel",
-    thickness: "3cm",
-    slabsPerLot: "6",
-    lengthMin: "110",
-    lengthMax: "120",
-    widthMin: "60",
-    widthMax: "70",
-    unitPrice: "100",
-    colorCategory: "Dark",
-    veinPattern: "Long",
-    ...extra,
-  };
-
-  for (const [key, value] of Object.entries(fields)) form.append(key, value);
-
-  return form;
-}
 
 const ask = (who: Person, country = "IT") =>
   api(who, "POST", "/country-access/requests", {
     country,
     reason: "New quarry",
   });
-const inbox = async (who: Person) =>
-  (await api(who, "GET", "/notifications")).body.data;
 const codes = async (who: Person) =>
   (await api(who, "GET", "/country-access/mine")).body.data.countries.map(
     (item: { code: string }) => item.code,
   );
-
-before(async () => {
-  for (const name of ["Admin", "Vendor", "Customer", "Support"]) {
-    roles[name] = (await prisma.role.create({ data: { name } })).id;
-  }
-
-  server = app.listen(0);
-  await new Promise((resolve) => server.once("listening", resolve));
-  base = `http://localhost:${(server.address() as AddressInfo).port}`;
-});
-
-beforeEach(async () => {
-  await prisma.slabListing.deleteMany();
-  await prisma.user.deleteMany();
-  [vendor, otherVendor, homeless, admin, admin2, customer] = [
-    await person("Vendor", "IN"),
-    await person("Vendor", "US"),
-    await person("Vendor"),
-    await person("Admin"),
-    await person("Admin"),
-    await person("Customer", "US"),
-  ];
-});
-
-after(async () => {
-  server.close();
-  await prisma.$disconnect();
-});
 
 test("a new vendor has only the registered country", async () => {
   const { body } = await api(vendor, "GET", "/country-access/mine");
@@ -229,7 +132,7 @@ test("only one pending request, even when sent at the same moment", async () => 
 
   assert.deepEqual(results.map((r) => r.status).sort(), [201, 409, 409]);
   assert.equal(await prisma.countryAccessRequest.count(), 1);
-  assert.equal((await inbox(admin)).total, 1);
+  assert.equal((await inbox(admin)).items.length, 1);
   // Someone else can still ask for the same country.
   assert.equal((await ask(otherVendor)).status, 201);
 });
@@ -245,7 +148,7 @@ test("two admins at once: one wins, the other sees Already reviewed", async () =
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
   assert.equal(lost?.body.message, "Already reviewed");
   assert.equal(await prisma.vendorCountryAccess.count(), 1);
-  assert.equal((await inbox(vendor)).total, 1);
+  assert.equal((await inbox(vendor)).items.length, 1);
 
   const late = await api(
     admin2,
@@ -291,7 +194,7 @@ test("a vendor can't touch another vendor's requests or notifications", async ()
     (await api(otherVendor, "GET", "/country-access/requests/mine")).body.data,
     [],
   );
-  assert.equal((await inbox(otherVendor)).total, 0);
+  assert.equal((await inbox(otherVendor)).items.length, 0);
   assert.equal(
     (await api(otherVendor, "PATCH", `/notifications/${note.id}/read`)).status,
     404,
@@ -539,23 +442,4 @@ test("admin list: search, status filter and pages", async () => {
   const page2 = await list("pageSize=2&page=2");
   assert.equal(page2.items.length, 1);
   assert.equal((await list("page=abc&status=bad")).items.length, 3);
-});
-
-test("notifications: newest first, pages, read one, read all", async () => {
-  for (const country of ["IT", "BR", "ES"]) await ask(vendor, country);
-
-  const box = await inbox(admin);
-  assert.equal(box.unreadCount, 3);
-  assert.match(box.items[0].message, /Spain/);
-
-  await api(admin, "PATCH", `/notifications/${box.items[0].id}/read`);
-  assert.equal((await inbox(admin)).unreadCount, 2);
-  await api(admin, "PATCH", "/notifications/read-all");
-  assert.equal((await inbox(admin)).unreadCount, 0);
-  assert.equal((await inbox(admin2)).unreadCount, 3);
-  assert.equal(
-    (await api(admin, "GET", "/notifications?page=2&pageSize=2")).body.data
-      .items.length,
-    1,
-  );
 });

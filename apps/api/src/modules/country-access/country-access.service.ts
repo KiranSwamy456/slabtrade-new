@@ -153,8 +153,8 @@ export class CountryAccessService {
         await this.notifications.notifyAdmins(
           {
             type: "country_request.created",
-            title: "New country request",
-            message: `${vendorName(vendor)} asked for access to ${countryName(data.country)}.`,
+            title: `New request for ${countryName(data.country)}`,
+            message: `${vendorName(vendor)} wants to sell slabs from ${countryName(data.country)}.`,
             link: `/admin/country-requests/${created.id}`,
             relatedId: created.id,
           },
@@ -204,8 +204,8 @@ export class CountryAccessService {
       await this.notifications.notifyAdmins(
         {
           type: "country_request.cancelled",
-          title: "Country request cancelled",
-          message: `${vendorName(request.vendor)} cancelled the request for ${countryName(request.country)}.`,
+          title: `Request for ${countryName(request.country)} was cancelled`,
+          message: `${vendorName(request.vendor)} cancelled it.`,
           link: `/admin/country-requests/${id}`,
           relatedId: id,
         },
@@ -286,7 +286,7 @@ export class CountryAccessService {
       { status: "Approved", reviewedById: adminId },
       {
         type: "country_request.approved",
-        title: "Country approved",
+        title: (country) => `${country} was approved`,
         message: (country) => `You can now list slabs from ${country}.`,
       },
     );
@@ -300,9 +300,8 @@ export class CountryAccessService {
       { status: "Rejected", reviewedById: adminId, adminNote },
       {
         type: "country_request.rejected",
-        title: "Country request rejected",
-        message: (country) =>
-          `Your request for ${country} was rejected. Reason: ${adminNote}`,
+        title: (country) => `Your request for ${country} was rejected`,
+        message: () => `Reason: ${adminNote}`,
       },
     );
 
@@ -325,7 +324,7 @@ export class CountryAccessService {
         vendorId,
         {
           type: "country_access.revoked",
-          title: "Country access removed",
+          title: `${countryName(country)} was removed from your countries`,
           message: `You can no longer add or activate slabs from ${countryName(country)}. Slabs already on sale stay live.`,
           link: VENDOR_LINK,
         },
@@ -364,7 +363,7 @@ export class CountryAccessService {
     },
     notice: {
       type: "country_request.approved" | "country_request.rejected";
-      title: string;
+      title: (country: string) => string;
       message: (country: string) => string;
     },
   ) {
@@ -396,7 +395,7 @@ export class CountryAccessService {
         request.vendorId,
         {
           type: notice.type,
-          title: notice.title,
+          title: notice.title(countryName(request.country)),
           message: notice.message(countryName(request.country)),
           link: VENDOR_LINK,
           relatedId: id,

@@ -14,8 +14,14 @@ router.use(authMiddleware, requireActiveUser);
 
 router.get("/", notificationController.list);
 
+router.get("/unread-count", notificationController.getUnreadCount);
+
 router.patch("/read-all", notificationController.markAllRead);
 
 router.patch("/:id/read", notificationController.markRead);
+
+router.patch("/:id/unread", notificationController.markUnread);
+
+router.delete("/:id", notificationController.delete);
 
 export default router;

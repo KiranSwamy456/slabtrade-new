@@ -2,7 +2,18 @@ import type { Prisma } from "@prisma/client";
 
 import { prisma } from "@database/prisma";
 
+import type { ListNotificationsInput } from "./notification.schema";
 import type { NewNotification } from "./notification.types";
+
+const FILTERS: Record<
+  ListNotificationsInput["filter"],
+  Prisma.NotificationWhereInput
+> = {
+  all: {},
+  unread: { readAt: null },
+  orders: { type: { startsWith: "order." } },
+  slabs: { type: { startsWith: "slab." } },
+};
 
 export class NotificationRepository {
   async createMany(
@@ -27,18 +38,38 @@ export class NotificationRepository {
     return admins.map((admin) => admin.id);
   }
 
-  async findPage(recipientId: string, page: number, pageSize: number) {
+  /**
+   * Newest first. Continues after a time and id rather than after a row, so
+   * "Load more" still works when that row was just deleted.
+   */
+  async findPage(
+    recipientId: string,
+    { filter, cursor, limit }: ListNotificationsInput,
+  ) {
     return prisma.notification.findMany({
-      where: { recipientId },
-      // The id keeps pages stable when two arrive in the same millisecond.
+      where: {
+        recipientId,
+        ...FILTERS[filter],
+        ...(cursor && {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+          ],
+        }),
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      take: limit,
     });
   }
 
-  async count(recipientId: string) {
-    return prisma.notification.count({ where: { recipientId } });
+  async findLatestId(recipientId: string) {
+    const latest = await prisma.notification.findFirst({
+      where: { recipientId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true },
+    });
+
+    return latest?.id ?? null;
   }
 
   async countUnread(recipientId: string) {
@@ -55,5 +86,51 @@ export class NotificationRepository {
       where: { recipientId, readAt: null, ...(id ? { id } : {}) },
       data: { readAt: new Date() },
     });
+  }
+
+  async markUnread(recipientId: string, id: string) {
+    return prisma.notification.updateMany({
+      where: { recipientId, id },
+      data: { readAt: null },
+    });
+  }
+
+  async delete(recipientId: string, id: string) {
+    return prisma.notification.deleteMany({ where: { recipientId, id } });
+  }
+
+  /** Of these lots, orders and country requests, the ones still waiting. */
+  async findPendingIds(ids: {
+    slabs: string[];
+    orders: string[];
+    countryRequests: string[];
+  }) {
+    const select = { id: true } as const;
+    const found = await Promise.all([
+      ids.slabs.length > 0
+        ? prisma.slabListing.findMany({
+            where: {
+              id: { in: ids.slabs },
+              approvalStatus: "Pending",
+              deletedAt: null,
+            },
+            select,
+          })
+        : [],
+      ids.orders.length > 0
+        ? prisma.order.findMany({
+            where: { id: { in: ids.orders }, status: "Pending" },
+            select,
+          })
+        : [],
+      ids.countryRequests.length > 0
+        ? prisma.countryAccessRequest.findMany({
+            where: { id: { in: ids.countryRequests }, status: "Pending" },
+            select,
+          })
+        : [],
+    ]);
+
+    return new Set(found.flat().map(({ id }) => id));
   }
 }

@@ -254,10 +254,12 @@ model Notification {
   message   String
   link      String? // path in the web app
   relatedId String? // id of the record it is about
+  metadata  Json? // extras for display, see NotificationMetadata
 
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
   @@index([recipientId, readAt, createdAt])
+  @@index([recipientId, createdAt])
   @@map("notifications")
 }

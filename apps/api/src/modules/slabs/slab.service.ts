@@ -3,6 +3,8 @@ import { SlabListing } from "@prisma/client";
 import { NotFoundError } from "@common/errors/NotFoundError";
 
 import { CountryAccessService } from "@modules/country-access/country-access.service";
+import { NotificationService } from "@modules/notifications/notification.service";
+import type { NewNotification } from "@modules/notifications/notification.types";
 
 import { SlabRepository } from "./slab.repository";
 import type {
@@ -20,13 +22,20 @@ function resolveVendorName(vendor: {
   );
 }
 
+/** Which lot a notification is about, and its photo when it has one. */
+function aboutListing({ id, images }: SlabListing) {
+  return { relatedId: id, metadata: images[0] ? { image: images[0] } : {} };
+}
+
 export class SlabService {
   private readonly slabRepository: SlabRepository;
   private readonly countryAccessService: CountryAccessService;
+  private readonly notifications: NotificationService;
 
   constructor() {
     this.slabRepository = new SlabRepository();
     this.countryAccessService = new CountryAccessService();
+    this.notifications = new NotificationService();
   }
 
   async createSlabListing(
@@ -41,6 +50,17 @@ export class SlabService {
       data,
       images,
     );
+
+    await this.notifications.sendQuietly([
+      () =>
+        this.notifications.notifyAdmins({
+          type: "slab.submitted",
+          title: "New lot waiting for approval",
+          message: `${listing.materialName} from ${resolveVendorName(listing.vendor)}`,
+          link: "/admin/slabs",
+          ...aboutListing(listing),
+        }),
+    ]);
 
     return this.toListingResponse(listing);
   }
@@ -80,9 +100,23 @@ export class SlabService {
       throw new NotFoundError("Slab listing not found");
     }
 
-    const updated = await this.slabRepository.approve(id, data.customerPrice);
+    const { listing, changed } = await this.slabRepository.approve(
+      id,
+      data.customerPrice,
+    );
 
-    return this.toListingResponse(updated);
+    if (changed) {
+      await this.notifyVendor(listing, {
+        type: "slab.approved",
+        title: `${listing.materialName} was approved`,
+        message:
+          listing.status === 1
+            ? "Buyers can now see this lot."
+            : "Activate this lot to show it to buyers.",
+      });
+    }
+
+    return this.toListingResponse(listing);
   }
 
   async rejectListing(id: string) {
@@ -92,9 +126,17 @@ export class SlabService {
       throw new NotFoundError("Slab listing not found");
     }
 
-    const updated = await this.slabRepository.reject(id);
+    const { listing, changed } = await this.slabRepository.reject(id);
 
-    return this.toListingResponse(updated);
+    if (changed) {
+      await this.notifyVendor(listing, {
+        type: "slab.rejected",
+        title: `${listing.materialName} was rejected`,
+        message: "Buyers can't see this lot.",
+      });
+    }
+
+    return this.toListingResponse(listing);
   }
 
   async setListingStatus(vendorId: string, id: string, status: number) {
@@ -112,6 +154,20 @@ export class SlabService {
     const updated = await this.slabRepository.updateStatus(id, status);
 
     return this.toListingResponse(updated);
+  }
+
+  private async notifyVendor(
+    listing: SlabListing,
+    notice: Pick<NewNotification, "type" | "title" | "message">,
+  ) {
+    await this.notifications.sendQuietly([
+      () =>
+        this.notifications.notifyUser(listing.vendorId, {
+          ...notice,
+          link: "/vendor/my-slabs",
+          ...aboutListing(listing),
+        }),
+    ]);
   }
 
   private toListingResponse(listing: SlabListing) {

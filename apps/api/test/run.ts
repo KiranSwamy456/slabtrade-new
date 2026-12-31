@@ -46,7 +46,10 @@ async function main() {
       "tsconfig-paths/register",
       "--test",
       "--test-reporter=spec",
+      // They share one database.
+      "--test-concurrency=1",
       "test/country-access.test.ts",
+      "test/notifications.test.ts",
       "test/logger.test.ts",
     ]);
   }

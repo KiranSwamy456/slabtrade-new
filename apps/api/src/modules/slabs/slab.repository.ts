@@ -29,6 +29,9 @@ export class SlabRepository {
         portOfLoading: data.portOfLoading,
         images,
       },
+      include: {
+        vendor: { select: { firstName: true, lastName: true, fullName: true } },
+      },
     });
   }
 
@@ -71,24 +74,37 @@ export class SlabRepository {
   }
 
   async approve(id: string, customerPrice: number) {
-    return prisma.slabListing.update({
-      where: { id },
-      data: {
-        approvalStatus: "Approved",
-        customerPrice,
-        approvedAt: new Date(),
-      },
+    return this.review(id, {
+      approvalStatus: "Approved",
+      customerPrice,
+      approvedAt: new Date(),
     });
   }
 
   async reject(id: string) {
-    return prisma.slabListing.update({
-      where: { id },
-      data: {
-        approvalStatus: "Rejected",
-        customerPrice: null,
-      },
+    return this.review(id, { approvalStatus: "Rejected", customerPrice: null });
+  }
+
+  /**
+   * `changed` is false when the lot already had this approval status, e.g. it
+   * was approved again to change the price.
+   */
+  private async review(
+    id: string,
+    data: {
+      approvalStatus: "Approved" | "Rejected";
+      customerPrice: number | null;
+      approvedAt?: Date;
+    },
+  ) {
+    // One statement, so two admins at once can't both count as the change.
+    const { count } = await prisma.slabListing.updateMany({
+      where: { id, approvalStatus: { not: data.approvalStatus } },
+      data,
     });
+    const listing = await prisma.slabListing.update({ where: { id }, data });
+
+    return { listing, changed: count > 0 };
   }
 
   async findByVendorId(vendorId: string) {

@@ -71,7 +71,10 @@ export class OrderRepository {
             create: orderItemsData,
           },
         },
-        include: { items: true },
+        include: {
+          items: true,
+          customer: { select: { firstName: true, lastName: true } },
+        },
       });
     });
   }
@@ -80,12 +83,19 @@ export class OrderRepository {
     return prisma.order.findUnique({ where: { id } });
   }
 
+  /** `changed` is false when the order already had this status. */
   async updateStatus(id: string, status: string) {
-    return prisma.order.update({
-      where: { id },
+    // One statement, so two admins at once can't both count as the change.
+    const { count } = await prisma.order.updateMany({
+      where: { id, status: { not: status } },
       data: { status },
+    });
+    const order = await prisma.order.findUniqueOrThrow({
+      where: { id },
       include: { items: true },
     });
+
+    return { order, changed: count > 0 };
   }
 
   async findByCustomerId(customerId: string) {

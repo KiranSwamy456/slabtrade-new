@@ -1,7 +1,9 @@
 import { Order, OrderItem } from "@prisma/client";
 
 import { NotFoundError } from "@common/errors";
+import { NotificationService } from "@modules/notifications/notification.service";
 
+import { notifyOrderPlaced, notifyOrderStatus } from "./order.notifications";
 import { OrderRepository } from "./order.repository";
 import type { CreateOrderInput, UpdateOrderStatusInput } from "./order.schema";
 
@@ -13,9 +15,11 @@ function generateOrderNumber(): string {
 
 export class OrderService {
   private readonly orderRepository: OrderRepository;
+  private readonly notifications: NotificationService;
 
   constructor() {
     this.orderRepository = new OrderRepository();
+    this.notifications = new NotificationService();
   }
 
   async createOrder(customerId: string, data: CreateOrderInput) {
@@ -26,6 +30,14 @@ export class OrderService {
       generateOrderNumber(),
       shipping,
       items,
+    );
+
+    await notifyOrderPlaced(
+      this.notifications,
+      order,
+      [order.customer.firstName, order.customer.lastName]
+        .filter(Boolean)
+        .join(" "),
     );
 
     return this.toOrderResponse(order);
@@ -53,7 +65,18 @@ export class OrderService {
       throw new NotFoundError("Order not found");
     }
 
-    const order = await this.orderRepository.updateStatus(id, data.status);
+    const { order, changed } = await this.orderRepository.updateStatus(
+      id,
+      data.status,
+    );
+
+    if (changed) {
+      // The status asked for, in case it has changed again since.
+      await notifyOrderStatus(this.notifications, {
+        ...order,
+        status: data.status,
+      });
+    }
 
     return this.toOrderResponse(order);
   }

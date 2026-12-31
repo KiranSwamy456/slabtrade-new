@@ -31,6 +31,26 @@ export class NotificationController {
     }
   };
 
+  getUnreadCount = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      const data = await this.notificationService.getUnreadCount(
+        req.user!.userId,
+      );
+
+      res.status(200).json({
+        success: true,
+        message: "Unread count fetched successfully",
+        data,
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
   markRead = async (
     req: Request,
     res: Response,
@@ -45,6 +65,46 @@ export class NotificationController {
       res.status(200).json({
         success: true,
         message: "Notification marked as read",
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  markUnread = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      await this.notificationService.markUnread(
+        req.user!.userId,
+        req.params.id as string,
+      );
+
+      res.status(200).json({
+        success: true,
+        message: "Notification marked as unread",
+      });
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  delete = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      await this.notificationService.delete(
+        req.user!.userId,
+        req.params.id as string,
+      );
+
+      res.status(200).json({
+        success: true,
+        message: "Notification deleted",
       });
     } catch (error) {
       next(error);
