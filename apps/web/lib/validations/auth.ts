@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { COUNTRIES } from "@/lib/countries";
+
 export const registerSchema = z
   .object({
     firstName: z.string().min(2, "First name must be at least 2 characters"),
@@ -9,6 +11,8 @@ export const registerSchema = z
     email: z.string().email("Please enter a valid email address"),
 
     phone: z.string().optional(),
+
+    country: z.enum(COUNTRIES, { error: "Please select your country" }),
 
     password: z.string().min(8, "Password must be at least 8 characters"),
 

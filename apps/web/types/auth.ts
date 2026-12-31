@@ -11,6 +11,7 @@ export type User = {
   fullName?: string | null;
   email: string;
   phone?: string | null;
+  country?: string | null;
   profileImage?: string | null;
   isActive: boolean;
   isVerified: boolean;
@@ -28,6 +29,7 @@ export type RegisterRequest = {
   fullName?: string;
   email: string;
   phone?: string;
+  country: string;
   password: string;
 };
 

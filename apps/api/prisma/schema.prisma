@@ -17,6 +17,10 @@ model User {
   email String  @unique
   phone String? @unique
 
+  // Country name from COUNTRIES in auth.countries.ts; null for users created
+  // before it was collected, or by an admin
+  country String?
+
   password String
 
   profileImage String?

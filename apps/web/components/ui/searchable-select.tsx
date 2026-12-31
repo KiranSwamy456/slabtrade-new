@@ -7,6 +7,8 @@ import { CheckIcon, ChevronDownIcon, SearchIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface SearchableSelectProps {
+  /** Id of the button, so a Label can point at it. */
+  id?: string;
   value: string;
   onValueChange: (value: string) => void;
   options: readonly string[];
@@ -22,6 +24,7 @@ interface SearchableSelectProps {
 
 /** A dropdown with a search box, for option lists too long to scan. */
 function SearchableSelect({
+  id,
   value,
   onValueChange,
   options,
@@ -96,6 +99,7 @@ function SearchableSelect({
     <PopoverPrimitive.Root open={open} onOpenChange={handleOpenChange}>
       <PopoverPrimitive.Trigger asChild disabled={disabled}>
         <button
+          id={id}
           type="button"
           role="combobox"
           aria-expanded={open}

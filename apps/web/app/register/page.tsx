@@ -6,11 +6,13 @@ import { toast } from "sonner";
 
 import AuthLayout from "@/components/auth/AuthLayout";
 import { PasswordInput } from "@/components/auth/PasswordInput";
+import { COUNTRIES } from "@/lib/countries";
 import { registerSchema } from "@/lib/validations/auth";
 import { authService } from "@/services/auth.service";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
@@ -18,6 +20,7 @@ export default function RegisterPage() {
     lastName: "",
     email: "",
     phone: "",
+    country: "",
     password: "",
     confirmPassword: "",
   });
@@ -76,6 +79,7 @@ export default function RegisterPage() {
         lastName: "",
         email: "",
         phone: "",
+        country: "",
         password: "",
         confirmPassword: "",
       });
@@ -175,6 +179,24 @@ export default function RegisterPage() {
             placeholder="+91 98765 43210"
             value={formData.phone}
             onChange={(event) => handleChange("phone", event.target.value)}
+            disabled={loading}
+            className="h-9"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="country" className="text-xs text-slate-700">
+            Country
+          </Label>
+
+          <SearchableSelect
+            id="country"
+            value={formData.country}
+            onValueChange={(value) => handleChange("country", value)}
+            options={COUNTRIES}
+            placeholder="Select your country"
+            searchPlaceholder="Search countries"
+            emptyText="No country found."
             disabled={loading}
             className="h-9"
           />

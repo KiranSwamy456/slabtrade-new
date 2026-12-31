@@ -53,6 +53,7 @@ export class AuthRepository {
     fullName?: string;
     email: string;
     phone?: string;
+    country?: string;
     password: string;
     roleId?: string;
   }) {

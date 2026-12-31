@@ -24,6 +24,7 @@ export class AuthService {
     fullName?: string;
     email: string;
     phone?: string;
+    country: string;
     password: string;
   }) {
     const existingUser = await this.authRepository.findUserByEmail(data.email);
@@ -63,6 +64,7 @@ export class AuthService {
       fullName: user.fullName,
       email: user.email,
       phone: user.phone,
+      country: user.country,
       isActive: user.isActive,
       isVerified: user.isVerified,
       role: user.role,
@@ -118,6 +120,7 @@ export class AuthService {
         fullName: user.fullName,
         email: user.email,
         phone: user.phone,
+        country: user.country,
         isActive: user.isActive,
         isVerified: user.isVerified,
         role: user.role,
@@ -219,6 +222,7 @@ export class AuthService {
       fullName: user.fullName,
       email: user.email,
       phone: user.phone,
+      country: user.country,
       profileImage: user.profileImage,
       isActive: user.isActive,
       isVerified: user.isVerified,

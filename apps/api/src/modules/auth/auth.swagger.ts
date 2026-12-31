@@ -15,6 +15,7 @@
  *             required:
  *               - firstName
  *               - email
+ *               - country
  *               - password
  *             properties:
  *               firstName:
@@ -33,6 +34,10 @@
  *               phone:
  *                 type: string
  *                 example: "9876543210"
+ *               country:
+ *                 type: string
+ *                 description: A country name from auth.countries.ts
+ *                 example: United States
  *               password:
  *                 type: string
  *                 format: password

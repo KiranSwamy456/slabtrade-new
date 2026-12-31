@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { COUNTRIES } from "./auth.countries";
+
 export const registerSchema = z.object({
   firstName: z
     .string()
@@ -31,6 +33,8 @@ export const registerSchema = z.object({
     .trim()
     .regex(/^[0-9]{10}$/, "Phone number must contain exactly 10 digits")
     .optional(),
+
+  country: z.enum(COUNTRIES, { error: "Please select your country" }),
 
   password: z
     .string()
