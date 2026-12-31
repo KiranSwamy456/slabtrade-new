@@ -33,7 +33,7 @@ export function NotificationsFrame({
 
   const handleMarkAllRead = async () => {
     await markAllRead();
-    // The button is gone now, so keyboard users continue at the top.
+    // The button is off now, so keyboard users continue at the top.
     document.getElementById("notifications-title")?.focus();
   };
 
@@ -62,15 +62,14 @@ export function NotificationsFrame({
             </div>
           </div>
 
-          {unreadCount > 0 && (
-            <Button
-              className="h-9 bg-white px-3.5 text-[#052a2e] hover:bg-white/90 focus-visible:ring-white/60 pointer-coarse:h-11"
-              onClick={() => void handleMarkAllRead()}
-            >
-              <CheckCheck />
-              Mark all as read
-            </Button>
-          )}
+          <Button
+            className="h-9 bg-white px-3.5 text-[#052a2e] hover:bg-white/90 focus-visible:ring-white/60 disabled:bg-white/10 disabled:text-white/70 disabled:opacity-100 pointer-coarse:h-11"
+            disabled={unreadCount === 0}
+            onClick={() => void handleMarkAllRead()}
+          >
+            <CheckCheck />
+            Mark all as read
+          </Button>
         </div>
       </AuroraBanner>
 
