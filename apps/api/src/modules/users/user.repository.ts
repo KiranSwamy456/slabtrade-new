@@ -75,6 +75,7 @@ export class UserRepository {
     lastName?: string;
     email: string;
     phone?: string;
+    country?: string;
     password: string;
     roleId: string;
   }) {

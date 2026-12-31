@@ -43,6 +43,17 @@ export const uploadSlabImages = (
   res: Response,
   next: NextFunction,
 ): void => {
+  // The photos are saved before the lot is checked, so remove them again when
+  // it is refused (bad details, or a country the vendor can't use).
+  res.on("finish", () => {
+    if (res.statusCode >= 400) {
+      for (const file of (req.files as Express.Multer.File[] | undefined) ??
+        []) {
+        fs.unlink(file.path, () => {});
+      }
+    }
+  });
+
   slabImageUpload.array("images", 8)(req, res, (error: unknown) => {
     if (error instanceof multer.MulterError) {
       next(new AppError(error.message, 400));

@@ -6,6 +6,8 @@ import authRoutes from "@modules/auth/auth.routes";
 import userRoutes from "@modules/users/user.routes";
 import slabRoutes from "@modules/slabs/slab.routes";
 import orderRoutes from "@modules/orders/order.routes";
+import countryAccessRoutes from "@modules/country-access/country-access.routes";
+import notificationRoutes from "@modules/notifications/notification.routes";
 
 export const registerRoutes = (app: Express): void => {
   app.use("/health", healthRoutes);
@@ -17,6 +19,10 @@ export const registerRoutes = (app: Express): void => {
   app.use("/slabs", slabRoutes);
 
   app.use("/orders", orderRoutes);
+
+  app.use("/country-access", countryAccessRoutes);
+
+  app.use("/notifications", notificationRoutes);
 
   app.use(
     "/uploads",

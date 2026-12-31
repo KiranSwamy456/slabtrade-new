@@ -13,7 +13,7 @@ export class UserService {
   async getUsers() {
     const users = await this.userRepository.findAll();
 
-   return users.map((user: any) => ({
+    return users.map((user) => ({
       id: user.id,
       firstName: user.firstName,
       lastName: user.lastName,
@@ -61,6 +61,7 @@ export class UserService {
     lastName?: string;
     email: string;
     phone?: string;
+    country?: string;
     password: string;
     role: "Customer" | "Vendor" | "Support" | "Admin";
   }) {
@@ -91,6 +92,7 @@ export class UserService {
       lastName: data.lastName,
       email: data.email,
       phone: data.phone,
+      country: data.country,
       password: hashedPassword,
       roleId: role.id,
     });

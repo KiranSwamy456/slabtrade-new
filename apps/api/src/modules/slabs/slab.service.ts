@@ -2,6 +2,8 @@ import { SlabListing } from "@prisma/client";
 
 import { NotFoundError } from "@common/errors/NotFoundError";
 
+import { CountryAccessService } from "@modules/country-access/country-access.service";
+
 import { SlabRepository } from "./slab.repository";
 import type {
   ApproveSlabListingInput,
@@ -20,9 +22,11 @@ function resolveVendorName(vendor: {
 
 export class SlabService {
   private readonly slabRepository: SlabRepository;
+  private readonly countryAccessService: CountryAccessService;
 
   constructor() {
     this.slabRepository = new SlabRepository();
+    this.countryAccessService = new CountryAccessService();
   }
 
   async createSlabListing(
@@ -30,6 +34,8 @@ export class SlabService {
     data: CreateSlabListingInput,
     images: string[],
   ) {
+    await this.countryAccessService.assertVendorCanUse(vendorId, data);
+
     const listing = await this.slabRepository.createSlabListing(
       vendorId,
       data,
@@ -96,6 +102,11 @@ export class SlabService {
 
     if (!listing) {
       throw new NotFoundError("Slab listing not found");
+    }
+
+    // Lots in a revoked country can be taken off sale, but not put back on.
+    if (status === 1) {
+      await this.countryAccessService.assertVendorCanUse(vendorId, listing);
     }
 
     const updated = await this.slabRepository.updateStatus(id, status);

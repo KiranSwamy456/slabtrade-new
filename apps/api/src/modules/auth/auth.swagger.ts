@@ -36,8 +36,8 @@
  *                 example: "9876543210"
  *               country:
  *                 type: string
- *                 description: A country name from auth.countries.ts
- *                 example: United States
+ *                 description: ISO 3166-1 two-letter country code
+ *                 example: US
  *               password:
  *                 type: string
  *                 format: password

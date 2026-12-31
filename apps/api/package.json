@@ -8,6 +8,7 @@
     "build": "prisma generate && tsc && tsc-alias",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --require tsconfig-paths/register test/run.ts",
     "clean": "rm -rf dist",
     "lint": "eslint src --ext .ts",
     "lint:fix": "eslint src --ext .ts --fix",

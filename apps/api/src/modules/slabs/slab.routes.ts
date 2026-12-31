@@ -1,5 +1,6 @@
 import { Router } from "express";
 
+import { requireActiveUser } from "@common/middlewares/activeUserMiddleware";
 import { authMiddleware } from "@common/middlewares/authMiddleware";
 import { requireRole } from "@common/middlewares/roleMiddleware";
 import { validate } from "@common/middlewares/validate";
@@ -56,6 +57,7 @@ router.post(
   "/",
   authMiddleware,
   requireRole("Vendor"),
+  requireActiveUser,
   uploadSlabImages,
   validate(createSlabListingSchema),
   slabController.createSlabListing,
@@ -65,6 +67,7 @@ router.patch(
   "/:id/status",
   authMiddleware,
   requireRole("Vendor"),
+  requireActiveUser,
   validate(updateSlabStatusSchema),
   slabController.updateListingStatus,
 );
