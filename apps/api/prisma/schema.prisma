@@ -38,6 +38,7 @@ model User {
 
   countryAccess          VendorCountryAccess[]  @relation("VendorCountryAccess")
   grantedCountryAccess   VendorCountryAccess[]  @relation("GrantedCountryAccess")
+  revokedCountryAccess   VendorCountryAccess[]  @relation("RevokedCountryAccess")
   countryRequests        CountryAccessRequest[] @relation("VendorCountryRequests")
   reviewedCountryRequest CountryAccessRequest[] @relation("ReviewedCountryRequests")
   notifications          Notification[]
@@ -211,6 +212,12 @@ model VendorCountryAccess {
 
   grantedAt DateTime @default(now())
 
+  // Set when an admin takes the country away. The row stays, and approving the
+  // country again clears both.
+  revokedAt   DateTime?
+  revokedById String?
+  revokedBy   User?     @relation("RevokedCountryAccess", fields: [revokedById], references: [id])
+
   @@unique([vendorId, country])
   @@map("vendor_country_access")
 }
@@ -257,6 +264,7 @@ model Notification {
   metadata  Json? // extras for display, see NotificationMetadata
 
   readAt    DateTime?
+  deletedAt DateTime? // hidden from its owner, never removed
   createdAt DateTime  @default(now())
 
   @@index([recipientId, readAt, createdAt])

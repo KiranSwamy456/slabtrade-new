@@ -287,7 +287,29 @@ test("revoke: live lots stay on sale, can be turned off but not on", async () =>
 
   const mine = await api(vendor, "GET", "/country-access/requests/mine");
   assert.equal(mine.body.data[0].accessActive, false);
-  assert.equal((await ask(vendor)).status, 201);
+
+  // The row stays, with who revoked it and when.
+  const revoked = await prisma.vendorCountryAccess.findFirstOrThrow();
+  assert.ok(revoked.revokedAt);
+  assert.equal(revoked.revokedById, admin.id);
+
+  // Approving it again turns the same row back on.
+  const again = await ask(vendor);
+  assert.equal(again.status, 201);
+  await api(
+    admin2,
+    "PATCH",
+    `/country-access/requests/${again.body.data.id}/approve`,
+  );
+  assert.ok((await codes(vendor)).includes("IT"));
+  assert.equal((await set(1)).status, 200);
+
+  const [active, ...others] = await prisma.vendorCountryAccess.findMany();
+  assert.equal(others.length, 0);
+  assert.equal(active.id, revoked.id);
+  assert.equal(active.revokedAt, null);
+  assert.equal(active.revokedById, null);
+  assert.equal(active.grantedById, admin2.id);
 });
 
 test("cancel: admins are told, and it can't be reviewed after", async () => {

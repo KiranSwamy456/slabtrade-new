@@ -21,7 +21,13 @@ export class CountryAccessRepository {
   async findVendor(id: string, db: Db = prisma) {
     return db.user.findFirst({
       where: { id, deletedAt: null, role: { name: "Vendor" } },
-      select: { ...vendorSelect, countryAccess: { select: { country: true } } },
+      select: {
+        ...vendorSelect,
+        countryAccess: {
+          where: { revokedAt: null },
+          select: { country: true },
+        },
+      },
     });
   }
 
@@ -59,7 +65,7 @@ export class CountryAccessRepository {
 
   async findAccessForVendors(vendorIds: string[]) {
     return prisma.vendorCountryAccess.findMany({
-      where: { vendorId: { in: vendorIds } },
+      where: { vendorId: { in: vendorIds }, revokedAt: null },
       select: { vendorId: true, country: true },
     });
   }
@@ -88,19 +94,40 @@ export class CountryAccessRepository {
     return count === 1;
   }
 
+  /** Adds the country, or turns it back on when it was revoked before. */
   async grant(
     db: Db,
-    data: { vendorId: string; country: string; grantedById: string },
+    {
+      vendorId,
+      country,
+      grantedById,
+    }: { vendorId: string; country: string; grantedById: string },
   ) {
-    return db.vendorCountryAccess.createMany({
-      data: [data],
+    await db.vendorCountryAccess.createMany({
+      data: [{ vendorId, country, grantedById }],
       skipDuplicates: true,
+    });
+    await db.vendorCountryAccess.updateMany({
+      where: { vendorId, country, revokedAt: { not: null } },
+      data: {
+        grantedById,
+        grantedAt: new Date(),
+        revokedAt: null,
+        revokedById: null,
+      },
     });
   }
 
-  async revoke(db: Db, vendorId: string, country: string): Promise<boolean> {
-    const { count } = await db.vendorCountryAccess.deleteMany({
-      where: { vendorId, country },
+  /** Ends the access. The row stays, with who ended it and when. */
+  async revoke(
+    db: Db,
+    vendorId: string,
+    country: string,
+    revokedById: string,
+  ): Promise<boolean> {
+    const { count } = await db.vendorCountryAccess.updateMany({
+      where: { vendorId, country, revokedAt: null },
+      data: { revokedAt: new Date(), revokedById },
     });
 
     return count > 0;

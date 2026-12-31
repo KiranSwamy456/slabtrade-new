@@ -308,7 +308,7 @@ export class CountryAccessService {
     return this.getRequest(id);
   }
 
-  async revokeAccess(vendorId: string, country: string) {
+  async revokeAccess(adminId: string, vendorId: string, country: string) {
     const vendor = await this.getVendor(vendorId);
 
     if (vendor.country === country) {
@@ -316,7 +316,7 @@ export class CountryAccessService {
     }
 
     await this.repository.transaction(async (tx) => {
-      if (!(await this.repository.revoke(tx, vendorId, country))) {
+      if (!(await this.repository.revoke(tx, vendorId, country, adminId))) {
         throw new ConflictError("This vendor doesn't have access to it");
       }
 
@@ -345,7 +345,7 @@ export class CountryAccessService {
       await this.repository.setRegisteredCountry(tx, vendorId, country);
       // It is now the registered country, so extra access or a pending
       // request for the same one means nothing any more.
-      await this.repository.revoke(tx, vendorId, country);
+      await this.repository.revoke(tx, vendorId, country, adminId);
       await this.repository.cancelPendingFor(tx, vendorId, country, {
         reviewedById: adminId,
         adminNote: "Set as your registered country",

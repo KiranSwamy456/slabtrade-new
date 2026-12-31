@@ -198,6 +198,7 @@ export class CountryAccessController {
   ): Promise<void> => {
     try {
       await this.countryAccessService.revokeAccess(
+        req.user!.userId,
         req.params.vendorId as string,
         req.params.country as string,
       );

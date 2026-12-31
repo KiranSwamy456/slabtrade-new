@@ -343,8 +343,20 @@ test("read, unread, read all and delete", async () => {
     latestId: items[1].id,
   });
 
+  // Gone for its owner, in every way, but still in the database.
+  assert.equal((await inbox(admin)).items.length, 2);
+  for (const action of ["read", "unread"]) {
+    assert.equal((await api(admin, "PATCH", `${url}/${action}`)).status, 404);
+  }
+
   await api(admin, "PATCH", "/notifications/read-all");
   assert.equal((await count(admin)).unreadCount, 0);
+
+  const kept = await prisma.notification.findUniqueOrThrow({
+    where: { id: items[0].id },
+  });
+  assert.ok(kept.deletedAt);
+  assert.equal(kept.readAt, null);
   assert.equal((await count(admin2)).unreadCount, 3);
 });
 

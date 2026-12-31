@@ -125,7 +125,10 @@ export class NotificationService {
   }
 
   async delete(recipientId: string, id: string) {
-    const { count } = await this.notificationRepository.delete(recipientId, id);
+    const { count } = await this.notificationRepository.softDelete(
+      recipientId,
+      id,
+    );
 
     if (count === 0) {
       throw new NotFoundError("Notification not found");

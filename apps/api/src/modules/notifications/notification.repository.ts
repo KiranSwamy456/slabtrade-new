@@ -49,6 +49,7 @@ export class NotificationRepository {
     return prisma.notification.findMany({
       where: {
         recipientId,
+        deletedAt: null,
         ...FILTERS[filter],
         ...(cursor && {
           OR: [
@@ -64,7 +65,7 @@ export class NotificationRepository {
 
   async findLatestId(recipientId: string) {
     const latest = await prisma.notification.findFirst({
-      where: { recipientId },
+      where: { recipientId, deletedAt: null },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { id: true },
     });
@@ -73,30 +74,43 @@ export class NotificationRepository {
   }
 
   async countUnread(recipientId: string) {
-    return prisma.notification.count({ where: { recipientId, readAt: null } });
+    return prisma.notification.count({
+      where: { recipientId, readAt: null, deletedAt: null },
+    });
   }
 
   async findForRecipient(id: string, recipientId: string) {
-    return prisma.notification.findFirst({ where: { id, recipientId } });
+    return prisma.notification.findFirst({
+      where: { id, recipientId, deletedAt: null },
+    });
   }
 
   /** Marks one, or all when no id is given. Already-read ones keep their time. */
   async markRead(recipientId: string, id?: string) {
     return prisma.notification.updateMany({
-      where: { recipientId, readAt: null, ...(id ? { id } : {}) },
+      where: {
+        recipientId,
+        readAt: null,
+        deletedAt: null,
+        ...(id ? { id } : {}),
+      },
       data: { readAt: new Date() },
     });
   }
 
   async markUnread(recipientId: string, id: string) {
     return prisma.notification.updateMany({
-      where: { recipientId, id },
+      where: { recipientId, id, deletedAt: null },
       data: { readAt: null },
     });
   }
 
-  async delete(recipientId: string, id: string) {
-    return prisma.notification.deleteMany({ where: { recipientId, id } });
+  /** Hides it from its owner. The row stays in the database. */
+  async softDelete(recipientId: string, id: string) {
+    return prisma.notification.updateMany({
+      where: { recipientId, id, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
   }
 
   /** Of these lots, orders and country requests, the ones still waiting. */
