@@ -5,9 +5,11 @@ import {
   FormEvent,
   ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useReducedMotion } from "motion/react";
 import {
@@ -51,6 +53,10 @@ import {
 } from "@/lib/catalog/slab-catalog";
 import { slabService, type SlabListing } from "@/services/slab.service";
 import { authStorage } from "@/lib/auth/auth-storage";
+import { LoadError } from "@/components/dashboard/LoadError";
+import { NoCountryCard } from "@/components/dashboard/countries/NoCountryCard";
+import { useMyCountries } from "@/components/dashboard/countries/use-my-countries";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Input } from "@/components/ui/input";
@@ -327,6 +333,33 @@ function sameLot(a: SlabFormData, b: SlabFormData): boolean {
   return (Object.keys(a) as (keyof SlabFormData)[]).every(
     (key) => a[key] === b[key],
   );
+}
+
+/** A new lot. With one allowed country there is nothing to pick, so it's set. */
+function emptyLot(allowed: readonly Country[]): SlabFormData {
+  return {
+    ...INITIAL_FORM_DATA,
+    country: allowed.length === 1 ? (allowed[0] ?? "") : "",
+  };
+}
+
+/**
+ * Drops a country the vendor can't use, and what depends on it. Drafts, the
+ * last lot and copies can all be older than the vendor's current access.
+ */
+function toAllowedLot(
+  lot: SlabFormData,
+  allowed: readonly Country[],
+): SlabFormData {
+  if (lot.country && allowed.includes(lot.country)) {
+    return lot;
+  }
+
+  const { country } = emptyLot(allowed);
+
+  return lot.country
+    ? { ...lot, country, portOfLoading: "", material: "" }
+    : { ...lot, country };
 }
 
 /** Builds form values from saved data, ignoring anything malformed. */
@@ -617,9 +650,48 @@ function saveLastLot(lot: SlabFormData) {
 }
 
 export default function UploadSlabsPage() {
-  const router = useRouter();
+  const { data, failed, reload } = useMyCountries();
+  // Same array until the countries really change, so the form's effects don't
+  // run again after every poll.
+  const key = data?.countries.map((item) => item.catalogName).join("|");
+  const allowed = useMemo(
+    () => (key ? (key.split("|") as Country[]) : []),
+    [key],
+  );
 
-  const [formData, setFormData] = useState<SlabFormData>(INITIAL_FORM_DATA);
+  if (!data) {
+    return failed ? (
+      <LoadError
+        message="Couldn't load the countries you can sell from."
+        onRetry={reload}
+      />
+    ) : (
+      <div className="mx-auto max-w-7xl space-y-6" aria-label="Loading">
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <Skeleton className="h-96 w-full rounded-2xl" />
+          <Skeleton className="h-96 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  return allowed.length === 0 ? (
+    <NoCountryCard />
+  ) : (
+    <UploadSlabsForm allowed={allowed} />
+  );
+}
+
+/** `allowed`: the countries this vendor can sell from, never empty. */
+function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
+  const router = useRouter();
+  const startField: CascadeField =
+    allowed.length === 1 ? "portOfLoading" : "country";
+
+  const [formData, setFormData] = useState<SlabFormData>(() =>
+    emptyLot(allowed),
+  );
 
   const [errors, setErrors] = useState<
     Partial<Record<keyof SlabFormData, string>>
@@ -763,7 +835,7 @@ export default function UploadSlabsPage() {
 
   // Which material choice is open. Picking one opens the next empty one,
   // so the vendor clicks once per field.
-  const [openField, setOpenField] = useState<CascadeField | null>("country");
+  const [openField, setOpenField] = useState<CascadeField | null>(startField);
 
   /**
    * Focuses an element once React has drawn it, and scrolls it up when it
@@ -844,9 +916,10 @@ export default function UploadSlabsPage() {
       return;
     }
 
-    const draft = loadLot(draftStorageKey(), false);
+    const saved = loadLot(draftStorageKey(), false);
+    const draft = saved && toAllowedLot(saved, allowed);
 
-    if (draft && !sameLot(draft, INITIAL_FORM_DATA)) {
+    if (draft && !sameLot(draft, emptyLot(allowed))) {
       setFormData(draft);
       openLot(draft);
       toast.info("We kept your unsaved lot", {
@@ -855,15 +928,16 @@ export default function UploadSlabsPage() {
         action: {
           label: "Start over",
           onClick: () => {
-            setFormData(INITIAL_FORM_DATA);
+            setFormData(emptyLot(allowed));
             setOpenStep("material");
-            setOpenField("country");
+            setOpenField(startField);
           },
         },
       });
     }
 
     draftReady.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- start-up only; later access changes are handled below
   }, []);
 
   // The vendor's own listings, for the counts in the top card.
@@ -909,7 +983,7 @@ export default function UploadSlabsPage() {
     }
 
     try {
-      if (sameLot(formData, INITIAL_FORM_DATA)) {
+      if (sameLot(formData, emptyLot(allowed))) {
         localStorage.removeItem(key);
       } else {
         localStorage.setItem(key, JSON.stringify(formData));
@@ -917,7 +991,27 @@ export default function UploadSlabsPage() {
     } catch {
       // Storage full or blocked: the draft is a safety net, so skip it.
     }
-  }, [formData]);
+  }, [formData, allowed]);
+
+  // An admin approved or revoked a country while this page was open.
+  const usedAllowed = useRef(allowed);
+
+  useEffect(() => {
+    if (usedAllowed.current === allowed) {
+      return;
+    }
+
+    usedAllowed.current = allowed;
+
+    if (formData.country && !allowed.includes(formData.country)) {
+      toast.warning(`You can't sell from ${formData.country} any more`, {
+        description: "Pick another country. The rest of the lot is kept.",
+      });
+      setFormData(toAllowedLot(formData, allowed));
+      setOpenStep("material");
+      setOpenField(startField);
+    }
+  }, [allowed, formData, startField]);
 
   const copyFromListing = async (id: string) => {
     const accessToken = authStorage.getAccessToken();
@@ -937,7 +1031,8 @@ export default function UploadSlabsPage() {
         return;
       }
 
-      const lot = lotFromListing(listing);
+      const copied = lotFromListing(listing);
+      const lot = toAllowedLot(copied, allowed);
 
       setFormData(lot);
       // Same as openLot, written out so this function only uses setters.
@@ -947,7 +1042,9 @@ export default function UploadSlabsPage() {
       setQuickFillHidden(true);
       toast.success(`Copied from ${listing.materialName}`, {
         description:
-          "Photos aren't copied. Check the details, add photos, and save.",
+          copied.country && lot.country !== copied.country
+            ? `You can't sell from ${copied.country}, so check the country and port.`
+            : "Photos aren't copied. Check the details, add photos, and save.",
       });
     } catch (error) {
       toast.error("Couldn't load the slab to copy", {
@@ -1140,11 +1237,11 @@ export default function UploadSlabsPage() {
   };
 
   const handleReset = () => {
-    setFormData(INITIAL_FORM_DATA);
+    setFormData(emptyLot(allowed));
     setErrors({});
     setImages([]);
     setOpenStep("material");
-    setOpenField("country");
+    setOpenField(startField);
     setDetailsState("todo");
   };
 
@@ -1459,206 +1556,219 @@ export default function UploadSlabsPage() {
 
   const stepBodies: Record<StepKey, ReactNode> = {
     material: (
-      <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <FieldGroup
-          id="pick-country"
-          label="Country"
-          required
-          value={formData.country}
-          expanded={openField === "country"}
-          onToggle={(open) => handleCascadeOpen("country", open)}
-          error={errors.country}
-        >
-          <ChoiceTiles
+      <>
+        <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <FieldGroup
+            id="pick-country"
             label="Country"
-            noun="countries"
-            size="sm"
-            className={tileColumns}
-            choices={COUNTRIES.map((country) => ({
-              value: country,
-              label: country,
-              hint: `${COUNTRY_PORTS[country].length} ports`,
-            }))}
+            required
             value={formData.country}
-            onSelect={pickOnce(formData.country, (value) =>
-              handleCountryChange(value as Country),
-            )}
-            disabled={loading}
-            inputClassName={CONTROL_CLASS}
-          />
-        </FieldGroup>
+            // With one country there is nothing to pick: shown as plain text.
+            unavailable={allowed.length === 1 ? allowed[0] : undefined}
+            expanded={openField === "country"}
+            onToggle={(open) => handleCascadeOpen("country", open)}
+            error={errors.country}
+          >
+            <ChoiceTiles
+              label="Country"
+              noun="countries"
+              size="sm"
+              className={tileColumns}
+              choices={allowed.map((country) => ({
+                value: country,
+                label: country,
+                hint: `${COUNTRY_PORTS[country].length} ports`,
+              }))}
+              value={formData.country}
+              onSelect={pickOnce(formData.country, (value) =>
+                handleCountryChange(value as Country),
+              )}
+              disabled={loading}
+              inputClassName={CONTROL_CLASS}
+            />
+          </FieldGroup>
 
-        <FieldGroup
-          id="pick-portOfLoading"
-          label="Port of loading"
-          required
-          value={formData.portOfLoading}
-          unavailable={formData.country ? undefined : "Pick a country first"}
-          expanded={openField === "portOfLoading"}
-          onToggle={(open) => handleCascadeOpen("portOfLoading", open)}
-          error={errors.portOfLoading}
-        >
-          <ChoiceTiles
+          <FieldGroup
+            id="pick-portOfLoading"
             label="Port of loading"
-            noun="ports"
-            size="sm"
-            className={tileColumns}
-            choices={(formData.country
-              ? COUNTRY_PORTS[formData.country]
-              : []
-            ).map((port) => ({ value: port, label: port }))}
+            required
             value={formData.portOfLoading}
-            onSelect={pickOnce(formData.portOfLoading, handlePortChange)}
-            disabled={loading}
-            inputClassName={CONTROL_CLASS}
-          />
-        </FieldGroup>
+            unavailable={formData.country ? undefined : "Pick a country first"}
+            expanded={openField === "portOfLoading"}
+            onToggle={(open) => handleCascadeOpen("portOfLoading", open)}
+            error={errors.portOfLoading}
+          >
+            <ChoiceTiles
+              label="Port of loading"
+              noun="ports"
+              size="sm"
+              className={tileColumns}
+              choices={(formData.country
+                ? COUNTRY_PORTS[formData.country]
+                : []
+              ).map((port) => ({ value: port, label: port }))}
+              value={formData.portOfLoading}
+              onSelect={pickOnce(formData.portOfLoading, handlePortChange)}
+              disabled={loading}
+              inputClassName={CONTROL_CLASS}
+            />
+          </FieldGroup>
 
-        <FieldGroup
-          id="pick-productCategory"
-          label="Product"
-          required
-          value={formData.productCategory}
-          thumb={
-            formData.productCategory ? (
-              <ProductVisual category={formData.productCategory} />
-            ) : undefined
-          }
-          expanded={openField === "productCategory"}
-          onToggle={(open) => handleCascadeOpen("productCategory", open)}
-          error={errors.productCategory}
-        >
-          <ChoiceTiles
+          <FieldGroup
+            id="pick-productCategory"
             label="Product"
-            noun="products"
-            size="lg"
-            className="grid-cols-2 @3xl:grid-cols-3"
-            choices={PRODUCT_CATEGORIES.map((category) => ({
-              value: category,
-              label: category,
-              hint: PRODUCT_CATALOG[category].join(", "),
-              visual: <ProductVisual category={category} />,
-            }))}
+            required
             value={formData.productCategory}
-            onSelect={pickOnce(formData.productCategory, (value) =>
-              handleProductCategoryChange(value as ProductCategory),
-            )}
-            disabled={loading}
-          />
-        </FieldGroup>
+            thumb={
+              formData.productCategory ? (
+                <ProductVisual category={formData.productCategory} />
+              ) : undefined
+            }
+            expanded={openField === "productCategory"}
+            onToggle={(open) => handleCascadeOpen("productCategory", open)}
+            error={errors.productCategory}
+          >
+            <ChoiceTiles
+              label="Product"
+              noun="products"
+              size="lg"
+              className="grid-cols-2 @3xl:grid-cols-3"
+              choices={PRODUCT_CATEGORIES.map((category) => ({
+                value: category,
+                label: category,
+                hint: PRODUCT_CATALOG[category].join(", "),
+                visual: <ProductVisual category={category} />,
+              }))}
+              value={formData.productCategory}
+              onSelect={pickOnce(formData.productCategory, (value) =>
+                handleProductCategoryChange(value as ProductCategory),
+              )}
+              disabled={loading}
+            />
+          </FieldGroup>
 
-        <FieldGroup
-          id="pick-product"
-          label="Sub-product"
-          required
-          value={formData.product}
-          unavailable={
-            formData.productCategory ? undefined : "Pick a product first"
-          }
-          expanded={openField === "product"}
-          onToggle={(open) => handleCascadeOpen("product", open)}
-          error={errors.product}
-        >
-          <ChoiceTiles
+          <FieldGroup
+            id="pick-product"
             label="Sub-product"
-            noun="sub-products"
-            size="md"
-            className="grid-cols-2 @3xl:grid-cols-3"
-            choices={(formData.productCategory
-              ? PRODUCT_CATALOG[formData.productCategory]
-              : []
-            ).map((product) => {
-              const count = getMaterialOptions(
-                product,
-                formData.country || undefined,
-              ).length;
-
-              return {
-                value: product,
-                label: product,
-                hint:
-                  count > 0
-                    ? `${count.toLocaleString("en-US")} materials`
-                    : undefined,
-              };
-            })}
+            required
             value={formData.product}
-            onSelect={pickOnce(formData.product, handleProductChange)}
-            disabled={loading}
-          />
-        </FieldGroup>
+            unavailable={
+              formData.productCategory ? undefined : "Pick a product first"
+            }
+            expanded={openField === "product"}
+            onToggle={(open) => handleCascadeOpen("product", open)}
+            error={errors.product}
+          >
+            <ChoiceTiles
+              label="Sub-product"
+              noun="sub-products"
+              size="md"
+              className="grid-cols-2 @3xl:grid-cols-3"
+              choices={(formData.productCategory
+                ? PRODUCT_CATALOG[formData.productCategory]
+                : []
+              ).map((product) => {
+                const count = getMaterialOptions(
+                  product,
+                  formData.country || undefined,
+                ).length;
 
-        <FieldGroup
-          id="pick-material"
-          label="Material"
-          required={materialOptions.length > 0}
-          value={formData.material}
-          unavailable={
-            !formData.product
-              ? "Pick a sub-product first"
-              : materialOptions.length === 0
-                ? `Not needed. No materials are listed for ${formData.product}.`
-                : undefined
-          }
-          expanded={openField === "material"}
-          onToggle={(open) => handleCascadeOpen("material", open)}
-          error={errors.material}
-        >
-          <ChoiceTiles
+                return {
+                  value: product,
+                  label: product,
+                  hint:
+                    count > 0
+                      ? `${count.toLocaleString("en-US")} materials`
+                      : undefined,
+                };
+              })}
+              value={formData.product}
+              onSelect={pickOnce(formData.product, handleProductChange)}
+              disabled={loading}
+            />
+          </FieldGroup>
+
+          <FieldGroup
+            id="pick-material"
             label="Material"
-            noun="materials"
-            size="sm"
-            className={tileColumns}
-            choices={materialOptions.map((material) => ({
-              value: material,
-              label: material,
-            }))}
+            required={materialOptions.length > 0}
             value={formData.material}
-            onSelect={pickOnce(formData.material, handleMaterialChange)}
-            disabled={loading}
-            inputClassName={CONTROL_CLASS}
-          />
-        </FieldGroup>
+            unavailable={
+              !formData.product
+                ? "Pick a sub-product first"
+                : materialOptions.length === 0
+                  ? `Not needed. No materials are listed for ${formData.product}.`
+                  : undefined
+            }
+            expanded={openField === "material"}
+            onToggle={(open) => handleCascadeOpen("material", open)}
+            error={errors.material}
+          >
+            <ChoiceTiles
+              label="Material"
+              noun="materials"
+              size="sm"
+              className={tileColumns}
+              choices={materialOptions.map((material) => ({
+                value: material,
+                label: material,
+              }))}
+              value={formData.material}
+              onSelect={pickOnce(formData.material, handleMaterialChange)}
+              disabled={loading}
+              inputClassName={CONTROL_CLASS}
+            />
+          </FieldGroup>
 
-        <FieldGroup
-          id="pick-finish"
-          label="Finish"
-          required={finishEnabled}
-          value={formData.finish}
-          thumb={
-            formData.finish ? (
-              <FinishVisual finish={formData.finish} />
-            ) : undefined
-          }
-          unavailable={
-            !formData.productCategory
-              ? "Pick a product first"
-              : !finishEnabled
-                ? "Not needed for sinks"
-                : undefined
-          }
-          expanded={openField === "finish"}
-          onToggle={(open) => handleCascadeOpen("finish", open)}
-          error={errors.finish}
-        >
-          <ChoiceTiles
+          <FieldGroup
+            id="pick-finish"
             label="Finish"
-            noun="finishes"
-            size="md"
-            className="grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4"
-            choices={FINISHES.map((finish) => ({
-              value: finish,
-              label: finish,
-              visual: <FinishVisual finish={finish} />,
-            }))}
+            required={finishEnabled}
             value={formData.finish}
-            onSelect={pickOnce(formData.finish, (value) =>
-              handleFinishChange(value as Finish),
-            )}
-            disabled={loading}
-          />
-        </FieldGroup>
-      </div>
+            thumb={
+              formData.finish ? (
+                <FinishVisual finish={formData.finish} />
+              ) : undefined
+            }
+            unavailable={
+              !formData.productCategory
+                ? "Pick a product first"
+                : !finishEnabled
+                  ? "Not needed for sinks"
+                  : undefined
+            }
+            expanded={openField === "finish"}
+            onToggle={(open) => handleCascadeOpen("finish", open)}
+            error={errors.finish}
+          >
+            <ChoiceTiles
+              label="Finish"
+              noun="finishes"
+              size="md"
+              className="grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4"
+              choices={FINISHES.map((finish) => ({
+                value: finish,
+                label: finish,
+                visual: <FinishVisual finish={finish} />,
+              }))}
+              value={formData.finish}
+              onSelect={pickOnce(formData.finish, (value) =>
+                handleFinishChange(value as Finish),
+              )}
+              disabled={loading}
+            />
+          </FieldGroup>
+        </div>
+        <p className="mt-2.5 text-[13px] text-slate-600">
+          Selling from somewhere else?{" "}
+          <Link
+            href="/vendor/countries"
+            className="font-semibold text-primary underline-offset-4 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-12 pointer-coarse:items-center"
+          >
+            Request another country
+          </Link>
+        </p>
+      </>
     ),
     lot: (
       <div className="space-y-4">
@@ -2195,14 +2305,17 @@ export default function UploadSlabsPage() {
         className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start"
       >
         <div className="@container space-y-6">
-          {lastLot && !quickFillHidden && (
-            <QuickFillCard
-              lot={lastLot}
-              onFill={handleQuickFill}
-              onDismiss={() => setQuickFillHidden(true)}
-              disabled={loading}
-            />
-          )}
+          {lastLot &&
+            !quickFillHidden &&
+            lastLot.country &&
+            allowed.includes(lastLot.country) && (
+              <QuickFillCard
+                lot={lastLot}
+                onFill={handleQuickFill}
+                onDismiss={() => setQuickFillHidden(true)}
+                disabled={loading}
+              />
+            )}
 
           <section
             aria-labelledby="lot-steps-title"
