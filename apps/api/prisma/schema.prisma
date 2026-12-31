@@ -17,8 +17,8 @@ model User {
   email String  @unique
   phone String? @unique
 
-  // Country name from COUNTRIES in auth.countries.ts; null for users created
-  // before it was collected, or by an admin
+  // ISO code, e.g. "US". For vendors this is the registered country, set by
+  // an admin; null on users created before it was collected.
   country String?
 
   password String
@@ -35,6 +35,12 @@ model User {
   slabListings  SlabListing[]
   orders        Order[]
   orderItems    OrderItem[]
+
+  countryAccess          VendorCountryAccess[]  @relation("VendorCountryAccess")
+  grantedCountryAccess   VendorCountryAccess[]  @relation("GrantedCountryAccess")
+  countryRequests        CountryAccessRequest[] @relation("VendorCountryRequests")
+  reviewedCountryRequest CountryAccessRequest[] @relation("ReviewedCountryRequests")
+  notifications          Notification[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -188,4 +194,70 @@ model OrderItem {
   @@index([orderId])
   @@index([vendorId])
   @@map("order_items")
+}
+
+// Extra countries an admin approved for a vendor. The registered country is
+// not here: it is User.country, so it can never be revoked by mistake.
+model VendorCountryAccess {
+  id String @id @default(uuid())
+
+  vendorId String
+  vendor   User   @relation("VendorCountryAccess", fields: [vendorId], references: [id], onDelete: Cascade)
+
+  country String // ISO code
+
+  grantedById String?
+  grantedBy   User?   @relation("GrantedCountryAccess", fields: [grantedById], references: [id])
+
+  grantedAt DateTime @default(now())
+
+  @@unique([vendorId, country])
+  @@map("vendor_country_access")
+}
+
+model CountryAccessRequest {
+  id String @id @default(uuid())
+
+  vendorId String
+  vendor   User   @relation("VendorCountryRequests", fields: [vendorId], references: [id], onDelete: Cascade)
+
+  country String // ISO code
+  reason  String
+
+  // "Pending" | "Approved" | "Rejected" | "Cancelled"
+  // One Pending per vendor and country: a partial unique index, which Prisma
+  // can't express, so it lives in the migration only.
+  status    String  @default("Pending")
+  adminNote String?
+
+  reviewedById String?
+  reviewedBy   User?     @relation("ReviewedCountryRequests", fields: [reviewedById], references: [id])
+  reviewedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([vendorId, createdAt])
+  @@index([status, createdAt])
+  @@map("country_access_requests")
+}
+
+// Generic: a new kind of notification only needs a new type.
+model Notification {
+  id String @id @default(uuid())
+
+  recipientId String
+  recipient   User   @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  type      String
+  title     String
+  message   String
+  link      String? // path in the web app
+  relatedId String? // id of the record it is about
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([recipientId, readAt, createdAt])
+  @@map("notifications")
 }
