@@ -10,6 +10,8 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppSidebar, type DashboardNavItem } from "./AppSidebar";
+import { NotificationBell } from "./notifications/NotificationBell";
+import { NotificationsProvider } from "./notifications/NotificationsProvider";
 import { useAuthGuard, type RoleName } from "@/lib/auth/auth-guard";
 
 interface DashboardLayoutProps {
@@ -17,6 +19,8 @@ interface DashboardLayoutProps {
   navItems: DashboardNavItem[];
   title: string;
   headerActions?: ReactNode;
+  /** Page with all notifications. Leave out for roles that don't get any. */
+  notificationsUrl?: string;
   children: ReactNode;
 }
 
@@ -25,6 +29,7 @@ export function DashboardLayout({
   navItems,
   title,
   headerActions,
+  notificationsUrl,
   children,
 }: DashboardLayoutProps) {
   const { user, isLoading, isAuthorized } = useAuthGuard({ allowedRoles });
@@ -45,7 +50,7 @@ export function DashboardLayout({
     return null;
   }
 
-  return (
+  const layout = (
     <SidebarProvider
       style={{ "--sidebar-width": "14rem" } as React.CSSProperties}
     >
@@ -57,9 +62,10 @@ export function DashboardLayout({
           <Separator orientation="vertical" className="mr-2 h-4" />
           <h1 className="text-sm font-semibold text-slate-900">{title}</h1>
 
-          {headerActions && (
+          {(headerActions || notificationsUrl) && (
             <div className="ml-auto flex items-center gap-2">
               {headerActions}
+              {notificationsUrl && <NotificationBell />}
             </div>
           )}
         </header>
@@ -67,5 +73,13 @@ export function DashboardLayout({
         <div className="dashboard-canvas flex-1 p-6">{children}</div>
       </SidebarInset>
     </SidebarProvider>
+  );
+
+  return notificationsUrl ? (
+    <NotificationsProvider pageUrl={notificationsUrl}>
+      {layout}
+    </NotificationsProvider>
+  ) : (
+    layout
   );
 }

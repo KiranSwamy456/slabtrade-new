@@ -16,6 +16,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   useSidebar,
@@ -36,6 +37,8 @@ export interface DashboardNavItem {
   title: string;
   url: string;
   icon: LucideIcon;
+  /** Things waiting here; hidden at zero. */
+  badge?: number;
 }
 
 interface AppSidebarProps {
@@ -131,6 +134,12 @@ export function AppSidebar({ navItems, user }: AppSidebarProps) {
                       <span>{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
+                  {!!item.badge && (
+                    <SidebarMenuBadge className="top-2! right-2 rounded-full bg-amber-100 px-1.5 font-semibold text-amber-900!">
+                      {item.badge > 99 ? "99+" : item.badge}
+                      <span className="sr-only"> pending</span>
+                    </SidebarMenuBadge>
+                  )}
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
