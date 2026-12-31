@@ -53,6 +53,7 @@ import {
 } from "@/lib/catalog/slab-catalog";
 import { slabService, type SlabListing } from "@/services/slab.service";
 import { authStorage } from "@/lib/auth/auth-storage";
+import { AuroraBanner } from "@/components/dashboard/AuroraBanner";
 import { LoadError } from "@/components/dashboard/LoadError";
 import { NoCountryCard } from "@/components/dashboard/countries/NoCountryCard";
 import { useMyCountries } from "@/components/dashboard/countries/use-my-countries";
@@ -2452,14 +2453,7 @@ function UploadHero({
   const circumference = 2 * Math.PI * radius;
 
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-[#052a2e] px-5 py-4 text-white shadow-[0_20px_50px_-36px_rgba(5,42,46,0.9)] sm:px-6">
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-24 -left-16 size-64 rounded-full bg-teal-400/25 blur-3xl" />
-        <div className="absolute top-0 right-1/3 size-48 rounded-full bg-cyan-400/15 blur-3xl" />
-        <div className="absolute -right-12 -bottom-28 size-72 rounded-full bg-emerald-300/20 blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.12)_1px,transparent_1px)] [mask-image:linear-gradient(to_bottom,black,transparent)] [background-size:18px_18px]" />
-      </div>
-
+    <AuroraBanner>
       {/* Phones: small ring beside the title. Wider: progress on the right. */}
       <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 sm:gap-x-6">
         <div className="min-w-0">
@@ -2539,7 +2533,7 @@ function UploadHero({
           {inventory}
         </div>
       </div>
-    </section>
+    </AuroraBanner>
   );
 }
 

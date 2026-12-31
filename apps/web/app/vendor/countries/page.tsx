@@ -1,14 +1,17 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { MapPin, Plus } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Anchor, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
+import { AuroraBanner } from "@/components/dashboard/AuroraBanner";
 import { LoadError } from "@/components/dashboard/LoadError";
+import { CountryFlag } from "@/components/dashboard/countries/CountryFlag";
+import { CountryRequestForm } from "@/components/dashboard/countries/CountryRequestForm";
+import { CountryRequestList } from "@/components/dashboard/countries/CountryRequestList";
 import { NoCountryCard } from "@/components/dashboard/countries/NoCountryCard";
-import { RequestStatusBadge } from "@/components/dashboard/countries/RequestStatusBadge";
 import { useMyCountries } from "@/components/dashboard/countries/use-my-countries";
-import { formatShortDate } from "@/components/dashboard/dashboard-utils";
 import { useNotifications } from "@/components/dashboard/notifications/NotificationsProvider";
 import {
   AlertDialog,
@@ -21,22 +24,19 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { LoadingButton } from "@/components/ui/loading-button";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Textarea } from "@/components/ui/textarea";
 import { authStorage } from "@/lib/auth/auth-storage";
+import { COUNTRY_PORTS } from "@/lib/catalog/slab-catalog";
 import {
   SELLING_COUNTRY_CODES,
-  countryCode,
   countryName,
+  type SellingCountryCode,
 } from "@/lib/countries";
 import {
   countryAccessService,
   type CountryRequest,
+  type MyCountries,
 } from "@/services/country-access.service";
 
 export default function MyCountriesPage() {
@@ -44,8 +44,9 @@ export default function MyCountriesPage() {
   const { data: mine, failed: mineFailed, reload } = useMyCountries();
   const [requests, setRequests] = useState<CountryRequest[] | null>(null);
   const [requestsFailed, setRequestsFailed] = useState(false);
-  const [formOpen, setFormOpen] = useState(false);
+  const [picked, setPicked] = useState<SellingCountryCode | null>(null);
   const [cancelling, setCancelling] = useState<CountryRequest | null>(null);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
 
   const loadRequests = useCallback(() => {
     const accessToken = authStorage.getAccessToken();
@@ -113,138 +114,98 @@ export default function MyCountriesPage() {
 
   if (!mine || !requests) {
     return (
-      <div className="mx-auto max-w-4xl space-y-4" aria-label="Loading">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-56 w-full" />
+      <div className="mx-auto max-w-6xl space-y-6" aria-label="Loading">
+        <Skeleton className="h-24 w-full rounded-2xl" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <Skeleton className="h-64 w-full rounded-2xl" />
+          <Skeleton className="h-96 w-full rounded-2xl" />
+        </div>
       </div>
     );
   }
 
+  const pending = requests.filter((request) => request.status === "Pending");
   const unavailable = new Set<string>([
     ...mine.countries.map((item) => item.code),
-    ...requests
-      .filter((request) => request.status === "Pending")
-      .map((request) => request.country),
+    ...pending.map((request) => request.country),
   ]);
-  const options = SELLING_COUNTRY_CODES.filter((code) => !unavailable.has(code))
-    .map(countryName)
-    .sort();
+  const options = SELLING_COUNTRY_CODES.filter(
+    (code) => !unavailable.has(code),
+  ).sort((a, b) => countryName(a).localeCompare(countryName(b)));
+
+  // Approved or requested elsewhere while it was picked here.
+  const country = picked && options.includes(picked) ? picked : null;
+
+  // Only the newest request for a country offers to ask again.
+  const canAskAgain = (request: CountryRequest) =>
+    options.some((code) => code === request.country) &&
+    requests.find((item) => item.country === request.country)?.id ===
+      request.id;
+
+  const askAgain = (request: CountryRequest) => {
+    setPicked(request.country as SellingCountryCode);
+    reasonRef.current?.focus();
+  };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">My Countries</h2>
-          <p className="mt-1 text-slate-500">
-            Where you can sell slabs from. Other countries need approval.
-          </p>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <AuroraBanner>
+        <div className="relative flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-1">
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold tracking-tight">My Countries</h2>
+            <p className="mt-0.5 text-[13px] text-white/70">
+              Where you can sell slabs from. Other countries need approval.
+            </p>
+          </div>
+
+          <dl className="flex gap-2.5">
+            <Stat
+              label="Open to you"
+              value={mine.countries.length}
+              detail={`of ${SELLING_COUNTRY_CODES.length}`}
+            />
+            <Stat label="In review" value={pending.length} />
+          </dl>
         </div>
-        {mine.registeredCountry && !formOpen && (
-          <Button
-            className="h-9 pointer-coarse:h-11"
-            disabled={options.length === 0}
-            onClick={() => setFormOpen(true)}
-          >
-            <Plus className="size-4" />
-            Request another country
-          </Button>
-        )}
-      </div>
+      </AuroraBanner>
 
       {mine.registeredCountry ? (
-        <Card className="gap-3 border border-slate-200 p-5 shadow-sm ring-0">
-          <h3 className="text-sm font-semibold text-slate-900">
-            Countries you can use
-          </h3>
-          <ul className="flex flex-wrap gap-2">
-            {mine.countries.map((item) => (
-              <li
-                key={item.code}
-                className="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-900"
-              >
-                <MapPin className="size-4 text-primary" />
-                {countryName(item.code)}
-                <Badge
-                  variant="secondary"
-                  className={
-                    item.registered
-                      ? "bg-primary/10 text-primary"
-                      : "bg-emerald-50 text-emerald-700"
-                  }
-                >
-                  {item.registered ? "Registered" : "Approved"}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
+          <section aria-labelledby="usable-countries">
+            <h3
+              id="usable-countries"
+              className="mb-3 text-base font-semibold text-slate-900"
+            >
+              Countries you can use
+            </h3>
+            <ul className="grid gap-4 sm:grid-cols-2">
+              {mine.countries.map((item) => (
+                <CountryCard key={item.code} item={item} />
+              ))}
+            </ul>
+          </section>
+
+          {/* Beside everything on wide screens, second on phones. */}
+          <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <CountryRequestForm
+              options={options}
+              country={country}
+              onCountryChange={setPicked}
+              reasonRef={reasonRef}
+              onSent={loadRequests}
+            />
+          </div>
+
+          <CountryRequestList
+            requests={requests}
+            canAskAgain={canAskAgain}
+            onAskAgain={askAgain}
+            onCancel={setCancelling}
+          />
+        </div>
       ) : (
         <NoCountryCard />
       )}
-
-      {formOpen && (
-        <RequestForm
-          options={options}
-          onClose={() => setFormOpen(false)}
-          onSent={() => {
-            setFormOpen(false);
-            loadRequests();
-          }}
-        />
-      )}
-
-      <Card className="gap-0 overflow-hidden border border-slate-200 p-0 shadow-sm ring-0">
-        <h3 className="border-b border-slate-200 px-5 py-3.5 text-sm font-semibold text-slate-900">
-          My country requests
-        </h3>
-
-        {requests.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm text-slate-500">
-            You haven&apos;t asked for another country yet.
-          </p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {requests.map((request) => (
-              <li
-                key={request.id}
-                className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-5 py-4"
-              >
-                <div className="min-w-0 flex-1 basis-60">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
-                    {countryName(request.country)}
-                    <RequestStatusBadge request={request} />
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Sent {formatShortDate(request.createdAt)}
-                  </p>
-                  <p className="mt-1.5 text-[13px] break-words text-slate-600">
-                    {request.reason}
-                  </p>
-                  {request.adminNote && (
-                    <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-[13px] break-words text-slate-700">
-                      <span className="font-semibold">Admin note:</span>{" "}
-                      {request.adminNote}
-                    </p>
-                  )}
-                </div>
-
-                {request.status === "Pending" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="pointer-coarse:h-11"
-                    aria-label={`Cancel request for ${countryName(request.country)}`}
-                    onClick={() => setCancelling(request)}
-                  >
-                    Cancel request
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
 
       <AlertDialog
         open={!!cancelling}
@@ -272,134 +233,70 @@ export default function MyCountriesPage() {
   );
 }
 
-function RequestForm({
-  options,
-  onClose,
-  onSent,
+function Stat({
+  label,
+  value,
+  detail,
 }: {
-  options: string[];
-  onClose: () => void;
-  onSent: () => void;
+  label: string;
+  value: number;
+  detail?: string;
 }) {
-  const [country, setCountry] = useState("");
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState("");
-  const [sending, setSending] = useState(false);
+  return (
+    <div className="flex min-w-28 flex-col-reverse rounded-xl bg-white/5 px-4 py-2 ring-1 ring-white/10 backdrop-blur-md">
+      <dt className="text-xs text-white/70">{label}</dt>
+      <dd className="text-2xl leading-tight font-bold tabular-nums">
+        {value}
+        {detail && (
+          <span className="text-sm font-medium text-white/60"> {detail}</span>
+        )}
+      </dd>
+    </div>
+  );
+}
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    const code = countryCode(country);
-
-    if (!code) {
-      setError("Please select a country.");
-      return;
-    }
-
-    if (reason.trim().length < 5) {
-      setError("Please tell us why, in at least 5 characters.");
-      return;
-    }
-
-    const accessToken = authStorage.getAccessToken();
-
-    if (!accessToken) {
-      setError("Please sign in again.");
-      return;
-    }
-
-    setSending(true);
-    setError("");
-
-    try {
-      await countryAccessService.createRequest(
-        { country: code, reason: reason.trim() },
-        accessToken,
-      );
-      toast.success("Request sent", {
-        description: `We'll notify you when an admin reviews ${country}.`,
-      });
-      onSent();
-    } catch (sendError) {
-      setError(
-        sendError instanceof Error
-          ? sendError.message
-          : "Something went wrong. Please try again.",
-      );
-      setSending(false);
-    }
-  };
+function CountryCard({ item }: { item: MyCountries["countries"][number] }) {
+  const ports = COUNTRY_PORTS[item.catalogName];
+  const name = countryName(item.code);
 
   return (
-    <Card className="border border-primary/25 p-5 shadow-sm ring-0">
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-        <h3 className="text-sm font-semibold text-slate-900">
-          Request another country
-        </h3>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="request-country" className="text-xs text-slate-700">
-            Country
-          </Label>
-          <SearchableSelect
-            id="request-country"
-            value={country}
-            onValueChange={(value) => {
-              setCountry(value);
-              setError("");
-            }}
-            options={options}
-            placeholder="Select a country"
-            searchPlaceholder="Search countries"
-            emptyText="No country found."
-            disabled={sending}
-            className="h-9 max-w-sm pointer-coarse:h-11"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="request-reason" className="text-xs text-slate-700">
-            Why do you need it?
-          </Label>
-          <Textarea
-            id="request-reason"
-            value={reason}
-            onChange={(event) => {
-              setReason(event.target.value);
-              setError("");
-            }}
-            maxLength={500}
-            placeholder="For example: we have a new quarry partner there"
-            disabled={sending}
-          />
-        </div>
-
-        {error && (
-          <p role="alert" className="text-sm text-red-700">
-            {error}
+    <li className="sm:only:col-span-2">
+      <Card className="h-full gap-0 border border-slate-200 p-5 shadow-sm ring-0">
+        <div className="flex items-center gap-3">
+          <CountryFlag code={item.code} className="h-8 w-12 rounded-md" />
+          <p className="min-w-0 flex-1 text-base leading-tight font-semibold text-slate-900">
+            {name}
           </p>
-        )}
-
-        <div className="flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-9 pointer-coarse:h-11"
-            onClick={onClose}
-            disabled={sending}
+          <Badge
+            variant="secondary"
+            className={
+              item.registered
+                ? "bg-primary/10 text-primary"
+                : "bg-emerald-50 text-emerald-700"
+            }
           >
-            Close
-          </Button>
-          <LoadingButton
-            type="submit"
-            className="h-9 pointer-coarse:h-11"
-            loading={sending}
-            loadingText="Sending..."
-          >
-            Send request
-          </LoadingButton>
+            {item.registered ? "Registered" : "Approved"}
+          </Badge>
         </div>
-      </form>
-    </Card>
+
+        <p className="mt-4 flex items-center gap-1.5 text-xs font-medium text-slate-700">
+          <Anchor className="size-3.5 text-primary" />
+          {ports.length} ports of loading
+        </p>
+        <p className="mt-1 text-[13px] leading-relaxed text-slate-600">
+          {ports.slice(0, 3).join(", ")}
+          {ports.length > 3 && ` and ${ports.length - 3} more`}
+        </p>
+
+        <Link
+          href="/vendor/upload-slabs"
+          aria-label={`Upload slabs from ${name}`}
+          className="mt-auto inline-flex items-center gap-1.5 self-start rounded pt-4 text-[13px] font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-primary/30 pointer-coarse:min-h-11"
+        >
+          Upload slabs
+          <ArrowRight className="size-3.5" />
+        </Link>
+      </Card>
+    </li>
   );
 }
