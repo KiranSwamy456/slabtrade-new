@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import type { NotificationFilter } from "@/services/notification.service";
 
 import type { NotificationFilters } from "./notification-filters";
+import { UnreadCount } from "./NotificationParts";
 import { useNotifications } from "./NotificationsProvider";
 
 const FILTER_LABELS: Record<NotificationFilter, string> = {
@@ -98,9 +99,9 @@ export function NotificationsFrame({
               >
                 {FILTER_LABELS[filter]}
                 {filter === "unread" && unreadCount > 0 && (
-                  <span className="min-w-5 rounded-full bg-primary px-1.5 text-center text-[11px] leading-5 font-semibold text-white tabular-nums">
+                  <UnreadCount>
                     {unreadCount > 99 ? "99+" : unreadCount}
-                  </span>
+                  </UnreadCount>
                 )}
               </Link>
             );
