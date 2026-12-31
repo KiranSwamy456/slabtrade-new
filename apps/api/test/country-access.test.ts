@@ -481,6 +481,46 @@ test("creating a vendor needs a selling country; registering takes any", async (
   );
 });
 
+test("phone is optional, international and unique however it is typed", async () => {
+  const make = async (url: string, phone?: string) => {
+    counter += 1;
+    const who = url === "/auth/register" ? null : admin;
+    const result = await api(who, "POST", url, {
+      firstName: "Test",
+      email: `p${counter}@example.com`,
+      password: "Test@12345",
+      country: "US",
+      role: "Customer",
+      phone,
+    });
+
+    return { status: result.status, phone: result.body.data?.phone };
+  };
+
+  // Blank more than once: a saved "" would make the second one clash.
+  for (const blank of ["", "   ", undefined]) {
+    assert.deepEqual(await make("/users", blank), { status: 201, phone: null });
+  }
+
+  for (const bad of ["12345", "call me", "+1234567890123456"]) {
+    assert.equal((await make("/users", bad)).status, 400, bad);
+  }
+
+  // Registering is limited to 5 an hour, so only four tries here.
+  assert.deepEqual(await make("/auth/register", ""), {
+    status: 201,
+    phone: null,
+  });
+  assert.equal((await make("/auth/register", "12345")).status, 400);
+  assert.equal(
+    (await make("/auth/register", "+91 98765 43210")).phone,
+    "+919876543210",
+  );
+  assert.equal((await make("/auth/register", "+91-98765-43210")).status, 409);
+  assert.equal((await make("/users", "+919876543210")).status, 409);
+  assert.equal((await make("/users", "(713) 555-0142")).phone, "7135550142");
+});
+
 test("admin list: search, status filter and pages", async () => {
   await ask(vendor);
   await ask(otherVendor, "BR");

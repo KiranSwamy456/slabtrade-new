@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { COUNTRY_CODES } from "@common/countries";
+import { optionalPhone } from "@common/utils/phone";
 
 export const registerSchema = z.object({
   firstName: z
@@ -28,11 +29,7 @@ export const registerSchema = z.object({
     .max(255, "Email must not exceed 255 characters")
     .transform((value) => value.toLowerCase()),
 
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[0-9]{10}$/, "Phone number must contain exactly 10 digits")
-    .optional(),
+  phone: optionalPhone,
 
   country: z.enum(COUNTRY_CODES, { error: "Please select your country" }),
 

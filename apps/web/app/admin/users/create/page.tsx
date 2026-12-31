@@ -21,6 +21,7 @@ import {
   countryName,
   isSellingCountry,
 } from "@/lib/countries";
+import { optionalPhone } from "@/lib/validations/phone";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,7 @@ const createUserSchema = z
     firstName: z.string().min(2, "First name must be at least 2 characters"),
     lastName: z.string().optional(),
     email: z.string().email("Please enter a valid email address"),
-    phone: z.string().optional(),
+    phone: optionalPhone,
     password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(8, "Please confirm your password"),
     role: z.enum(["Customer", "Vendor", "Support", "Admin"]),
@@ -136,7 +137,7 @@ export default function CreateUserPage() {
           firstName: formData.firstName,
           lastName: formData.lastName,
           email: formData.email,
-          phone: formData.phone,
+          phone: optionalPhone.parse(formData.phone),
           password: formData.password,
           role: formData.role,
           country: countryCode(formData.country),
@@ -301,7 +302,8 @@ export default function CreateUserPage() {
 
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="phone" className="text-xs text-slate-700">
-                    Phone number
+                    Phone number{" "}
+                    <span className="font-normal text-slate-400">Optional</span>
                   </Label>
 
                   <Input
@@ -315,6 +317,12 @@ export default function CreateUserPage() {
                     disabled={loading}
                     className="h-9"
                   />
+
+                  {errors.phone && (
+                    <small className="text-xs text-red-600">
+                      {errors.phone}
+                    </small>
+                  )}
                 </div>
               </div>
             </section>

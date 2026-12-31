@@ -33,7 +33,8 @@
  *                 example: john@example.com
  *               phone:
  *                 type: string
- *                 example: "9876543210"
+ *                 description: Optional. 7 to 15 digits, with or without a leading +
+ *                 example: "+919876543210"
  *               country:
  *                 type: string
  *                 description: ISO 3166-1 two-letter country code

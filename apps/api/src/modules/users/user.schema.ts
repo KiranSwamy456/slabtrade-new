@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { COUNTRY_CODES, isSellingCountry } from "@common/countries";
+import { optionalPhone } from "@common/utils/phone";
 
 export const createUserSchema = z
   .object({
@@ -10,7 +11,7 @@ export const createUserSchema = z
 
     email: z.string().email("Invalid email address"),
 
-    phone: z.string().optional(),
+    phone: optionalPhone,
 
     password: z.string().min(8, "Password must be at least 8 characters"),
 

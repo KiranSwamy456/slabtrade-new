@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { optionalPhone } from "@common/utils/phone";
+
 export const createAdminUserSchema = z.object({
   firstName: z
     .string()
@@ -12,7 +14,7 @@ export const createAdminUserSchema = z.object({
 
   email: z.string().trim().email("Please enter a valid email address"),
 
-  phone: z.string().trim().optional(),
+  phone: optionalPhone,
 
   password: z.string().min(8, "Password must be at least 8 characters"),
 
