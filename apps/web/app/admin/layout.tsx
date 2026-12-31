@@ -1,8 +1,15 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Layers, LayoutDashboard, ShoppingCart, Users } from "lucide-react";
+import {
+  Globe,
+  Layers,
+  LayoutDashboard,
+  ShoppingCart,
+  Users,
+} from "lucide-react";
 
+import { usePendingRequestCount } from "@/components/dashboard/countries/pending-requests";
 import { DashboardLayout } from "@/components/dashboard/DashboardLayout";
 
 const NAV_ITEMS = [
@@ -12,12 +19,21 @@ const NAV_ITEMS = [
   { title: "Orders", url: "/admin/orders", icon: ShoppingCart },
 ];
 
+const COUNTRY_REQUESTS = {
+  title: "Country Requests",
+  url: "/admin/country-requests",
+  icon: Globe,
+};
+
 export default function AdminLayout({ children }: { children: ReactNode }) {
+  const pendingRequests = usePendingRequestCount();
+
   return (
     <DashboardLayout
       allowedRoles={["admin"]}
-      navItems={NAV_ITEMS}
+      navItems={[...NAV_ITEMS, { ...COUNTRY_REQUESTS, badge: pendingRequests }]}
       title="Admin Panel"
+      notificationsUrl="/admin/notifications"
     >
       {children}
     </DashboardLayout>

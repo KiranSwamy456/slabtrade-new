@@ -15,6 +15,7 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  Globe,
   MoreVertical,
   Pencil,
   Power,
@@ -51,6 +52,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { countryName } from "@/lib/countries";
 import type { UserListItem } from "@/services/user.service";
 
 const ROLE_BADGE_STYLES: Record<string, string> = {
@@ -102,6 +104,7 @@ interface UsersDataTableProps {
   headerActions?: ReactNode;
   onToggleStatus?: (user: UserListItem) => void;
   onEdit?: (user: UserListItem) => void;
+  onSetCountry?: (vendor: UserListItem) => void;
 }
 
 export function UsersDataTable({
@@ -109,6 +112,7 @@ export function UsersDataTable({
   headerActions,
   onToggleStatus,
   onEdit,
+  onSetCountry,
 }: UsersDataTableProps) {
   // Deactivating locks the user out, so it is confirmed first.
   const [pendingDeactivate, setPendingDeactivate] =
@@ -171,6 +175,21 @@ export function UsersDataTable({
         cell: ({ getValue }) => (
           <span className="text-slate-500">{getValue<string>() || "—"}</span>
         ),
+      },
+      {
+        id: "country",
+        accessorFn: (user) => (user.country ? countryName(user.country) : ""),
+        header: "Country",
+        cell: ({ row, getValue }) =>
+          getValue<string>() ? (
+            <span className="text-slate-700">{getValue<string>()}</span>
+          ) : row.original.role?.name === "Vendor" ? (
+            <Badge variant="secondary" className="bg-amber-50 text-amber-800">
+              Not set
+            </Badge>
+          ) : (
+            <span className="text-slate-500">—</span>
+          ),
       },
       {
         id: "role",
@@ -265,6 +284,16 @@ export function UsersDataTable({
                   Edit
                 </DropdownMenuItem>
 
+                {user.role?.name === "Vendor" && (
+                  <DropdownMenuItem
+                    className="text-xs"
+                    onClick={() => onSetCountry?.(user)}
+                  >
+                    <Globe />
+                    Set country
+                  </DropdownMenuItem>
+                )}
+
                 <DropdownMenuItem
                   className="text-xs"
                   onClick={() =>
@@ -291,7 +320,7 @@ export function UsersDataTable({
         },
       },
     ],
-    [onToggleStatus, onEdit],
+    [onToggleStatus, onEdit, onSetCountry],
   );
 
   const table = useReactTable({
@@ -318,6 +347,7 @@ export function UsersDataTable({
         user.fullName,
         user.email,
         user.phone,
+        user.country && countryName(user.country),
         user.role?.name,
       ]
         .filter(Boolean)

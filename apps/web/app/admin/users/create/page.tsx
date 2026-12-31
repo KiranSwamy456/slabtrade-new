@@ -13,6 +13,14 @@ import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchableSelect } from "@/components/ui/searchable-select";
+import {
+  COUNTRY_OPTIONS,
+  SELLING_COUNTRY_CODES,
+  countryCode,
+  countryName,
+  isSellingCountry,
+} from "@/lib/countries";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +33,17 @@ const createUserSchema = z
     password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(8, "Please confirm your password"),
     role: z.enum(["Customer", "Vendor", "Support", "Admin"]),
+    /** Name, as shown in the dropdown. */
+    country: z.string(),
   })
+  .refine(
+    (data) =>
+      data.role !== "Vendor" || isSellingCountry(countryCode(data.country)),
+    {
+      message: "Select the country this vendor sells from",
+      path: ["country"],
+    },
+  )
   .refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",
     path: ["confirmPassword"],
@@ -39,7 +57,11 @@ type CreateUserFormData = {
   password: string;
   confirmPassword: string;
   role: "Customer" | "Vendor" | "Support" | "Admin";
+  country: string;
 };
+
+/** Vendors can only have a country the slab catalog covers. */
+const VENDOR_COUNTRIES = SELLING_COUNTRY_CODES.map(countryName).sort();
 
 const ROLE_OPTIONS: {
   value: CreateUserFormData["role"];
@@ -62,6 +84,7 @@ export default function CreateUserPage() {
     password: "",
     confirmPassword: "",
     role: "Customer",
+    country: "",
   });
 
   const [errors, setErrors] = useState<
@@ -116,6 +139,7 @@ export default function CreateUserPage() {
           phone: formData.phone,
           password: formData.password,
           role: formData.role,
+          country: countryCode(formData.country),
         },
         accessToken,
       );
@@ -315,13 +339,23 @@ export default function CreateUserPage() {
                       formData.role === role.value &&
                         "border-blue-600 bg-blue-50 shadow-[0_0_0_1px_#2563eb] hover:border-blue-600",
                     )}
-                    onClick={() => handleChange("role", role.value)}
+                    onClick={() => {
+                      handleChange("role", role.value);
+
+                      if (
+                        role.value === "Vendor" &&
+                        !VENDOR_COUNTRIES.includes(formData.country)
+                      ) {
+                        handleChange("country", "");
+                      }
+                    }}
                     disabled={loading}
                   >
                     <div
                       className={cn(
                         "flex size-[22px] shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-bold text-white",
-                        formData.role === role.value && "border-blue-600 bg-blue-600",
+                        formData.role === role.value &&
+                          "border-blue-600 bg-blue-600",
                       )}
                     >
                       {formData.role === role.value ? "✓" : ""}
@@ -345,6 +379,43 @@ export default function CreateUserPage() {
                   {errors.role}
                 </small>
               )}
+
+              <div className="mt-5 flex max-w-sm flex-col gap-1.5">
+                <Label htmlFor="country" className="text-xs text-slate-700">
+                  Country{" "}
+                  {formData.role === "Vendor" && (
+                    <span className="text-red-500">*</span>
+                  )}
+                </Label>
+
+                <SearchableSelect
+                  id="country"
+                  value={formData.country}
+                  onValueChange={(value) => handleChange("country", value)}
+                  options={
+                    formData.role === "Vendor"
+                      ? VENDOR_COUNTRIES
+                      : COUNTRY_OPTIONS
+                  }
+                  placeholder="Select a country"
+                  searchPlaceholder="Search countries"
+                  emptyText="No country found."
+                  disabled={loading}
+                  className="h-9"
+                />
+
+                {formData.role === "Vendor" && (
+                  <p className="text-xs text-slate-500">
+                    They can only sell from here until you approve more.
+                  </p>
+                )}
+
+                {errors.country && (
+                  <small className="text-xs text-red-600">
+                    {errors.country}
+                  </small>
+                )}
+              </div>
             </section>
 
             <section className="border-b border-slate-200 p-7 px-8 max-[700px]:p-5">

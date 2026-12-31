@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { COUNTRIES } from "@/lib/countries";
+import { COUNTRY_CODES } from "@/lib/countries";
 
 export const registerSchema = z
   .object({
@@ -12,7 +12,7 @@ export const registerSchema = z
 
     phone: z.string().optional(),
 
-    country: z.enum(COUNTRIES, { error: "Please select your country" }),
+    country: z.enum(COUNTRY_CODES, { error: "Please select your country" }),
 
     password: z.string().min(8, "Password must be at least 8 characters"),
 

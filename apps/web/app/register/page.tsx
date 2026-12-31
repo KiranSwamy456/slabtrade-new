@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import AuthLayout from "@/components/auth/AuthLayout";
 import { PasswordInput } from "@/components/auth/PasswordInput";
-import { COUNTRIES } from "@/lib/countries";
+import { COUNTRY_OPTIONS, countryCode } from "@/lib/countries";
 import { registerSchema } from "@/lib/validations/auth";
 import { authService } from "@/services/auth.service";
 import { LoadingButton } from "@/components/ui/loading-button";
@@ -45,7 +45,10 @@ export default function RegisterPage() {
     setError("");
     setSuccess("");
 
-    const validation = registerSchema.safeParse(formData);
+    const validation = registerSchema.safeParse({
+      ...formData,
+      country: countryCode(formData.country),
+    });
 
     if (!validation.success) {
       const message =
@@ -63,10 +66,17 @@ export default function RegisterPage() {
     try {
       setLoading(true);
 
-      const { confirmPassword: _confirmPassword, ...registerData } =
+      const { firstName, lastName, email, phone, country, password } =
         validation.data;
 
-      await authService.register(registerData);
+      await authService.register({
+        firstName,
+        lastName,
+        email,
+        phone,
+        country,
+        password,
+      });
 
       setSuccess("Account created successfully. You can now sign in.");
 
@@ -193,7 +203,7 @@ export default function RegisterPage() {
             id="country"
             value={formData.country}
             onValueChange={(value) => handleChange("country", value)}
-            options={COUNTRIES}
+            options={COUNTRY_OPTIONS}
             placeholder="Select your country"
             searchPlaceholder="Search countries"
             emptyText="No country found."
@@ -245,8 +255,8 @@ export default function RegisterPage() {
             </strong>
 
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              New accounts are registered as Customers. Other roles are
-              assigned by administrators.
+              New accounts are registered as Customers. Other roles are assigned
+              by administrators.
             </p>
           </div>
         </div>
@@ -274,7 +284,10 @@ export default function RegisterPage() {
 
         <p className="text-center text-[13px] text-slate-500">
           Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-[#0d5c63] hover:underline">
+          <Link
+            href="/login"
+            className="font-semibold text-[#0d5c63] hover:underline"
+          >
             Sign in
           </Link>
         </p>

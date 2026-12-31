@@ -10,6 +10,7 @@ import { userService, type UserListItem } from "@/services/user.service";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SetCountryDialog } from "@/components/dashboard/countries/SetCountryDialog";
 import { UsersDataTable } from "@/components/dashboard/UsersDataTable";
 
 export default function AdminUsersPage() {
@@ -17,6 +18,7 @@ export default function AdminUsersPage() {
 
   const [users, setUsers] = useState<UserListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [countryVendor, setCountryVendor] = useState<UserListItem | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -65,17 +67,12 @@ export default function AdminUsersPage() {
       );
 
       setUsers((previous) =>
-        previous.map((item) =>
-          item.id === target.id ? response.data : item,
-        ),
+        previous.map((item) => (item.id === target.id ? response.data : item)),
       );
 
-      toast.success(
-        nextStatus ? "User activated" : "User deactivated",
-        {
-          description: `${target.firstName} ${target.lastName ?? ""}`.trim(),
-        },
-      );
+      toast.success(nextStatus ? "User activated" : "User deactivated", {
+        description: `${target.firstName} ${target.lastName ?? ""}`.trim(),
+      });
     } catch (error) {
       toast.error("Failed to update status", {
         description:
@@ -115,11 +112,27 @@ export default function AdminUsersPage() {
           users={users}
           onToggleStatus={handleToggleStatus}
           onEdit={handleEdit}
+          onSetCountry={setCountryVendor}
           headerActions={
             <Button asChild size="sm">
               <Link href="/admin/users/create">+ Create User</Link>
             </Button>
           }
+        />
+      )}
+
+      {countryVendor && (
+        <SetCountryDialog
+          vendor={countryVendor}
+          onClose={() => setCountryVendor(null)}
+          onSaved={(country) => {
+            setUsers((previous) =>
+              previous.map((item) =>
+                item.id === countryVendor.id ? { ...item, country } : item,
+              ),
+            );
+            setCountryVendor(null);
+          }}
         />
       )}
     </div>

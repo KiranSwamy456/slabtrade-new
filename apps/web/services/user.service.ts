@@ -5,6 +5,8 @@ export type CreateUserRequest = {
   lastName?: string;
   email: string;
   phone?: string;
+  /** ISO code. Required for vendors. */
+  country?: string;
   password: string;
   role: "Customer" | "Vendor" | "Support" | "Admin";
 };
@@ -16,6 +18,7 @@ export type CreatedUser = {
   fullName?: string | null;
   email: string;
   phone?: string | null;
+  country?: string | null;
   isActive: boolean;
   isVerified: boolean;
   role?: {
@@ -39,6 +42,7 @@ export type UserListItem = {
   fullName?: string | null;
   email: string;
   phone?: string | null;
+  country?: string | null;
   profileImage?: string | null;
   isActive: boolean;
   isVerified: boolean;
@@ -79,6 +83,19 @@ export const userService = {
     return apiRequest<ListUsersResponse>("/users", {
       method: "GET",
       token: accessToken,
+    });
+  },
+
+  /** Sets a vendor's registered country. */
+  async setVendorCountry(
+    id: string,
+    country: string,
+    accessToken: string,
+  ): Promise<void> {
+    await apiRequest(`/users/${id}/country`, {
+      method: "PATCH",
+      token: accessToken,
+      body: JSON.stringify({ country }),
     });
   },
 
