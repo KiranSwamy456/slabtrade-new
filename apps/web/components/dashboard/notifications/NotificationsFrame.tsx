@@ -30,7 +30,7 @@ export function NotificationsFrame({
   const pathname = usePathname();
 
   return (
-    <div className="mx-auto max-w-[760px]">
+    <div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div>
           <h2
