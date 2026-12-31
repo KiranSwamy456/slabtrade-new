@@ -9,26 +9,18 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { useReducedMotion } from "motion/react";
 import {
-  Anchor,
-  Boxes,
-  Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
   CloudUpload,
   CopyPlus,
   Gem,
-  Globe,
   ImagePlus,
   Images,
-  Info,
-  Layers,
   Maximize2,
   Package,
-  Paintbrush,
-  Rows3,
   Ruler,
   SlidersHorizontal,
   Sparkles,
@@ -57,21 +49,40 @@ import {
   hasFinish,
   type Finish,
 } from "@/lib/catalog/slab-catalog";
-import { slabService, type SlabListing } from "@/services/slab.service";
+import {
+  getSlabImageUrl,
+  slabService,
+  type SlabListing,
+} from "@/services/slab.service";
 import { authStorage } from "@/lib/auth/auth-storage";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SearchableSelect } from "@/components/ui/searchable-select";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+
+import { ChoiceTiles, FieldGroup } from "./_components/choice-tiles";
+import { InventorySummary } from "./_components/inventory-summary";
+import { SlabCountStepper } from "./_components/slab-count-stepper";
+import {
+  StepCard,
+  StepProgress,
+  type StepKey,
+  type StepMeta,
+  type StepState,
+} from "./_components/step-flow";
+import {
+  FinishVisual,
+  MaterialThumb,
+  ProductVisual,
+  SizeDiagram,
+  ThicknessEdge,
+} from "./_components/stone-visuals";
+import {
+  THICKNESS_INCHES,
+  describeRange,
+  metricThickness,
+} from "./_components/units";
 
 type SlabFormData = {
   country: Country | "";
@@ -108,6 +119,12 @@ const INITIAL_FORM_DATA: SlabFormData = {
   colorCategory: "Dark",
   veinPattern: "Long",
 };
+
+/** Every field, in the order the steps show them. */
+const FIELD_ORDER = Object.keys(INITIAL_FORM_DATA) as (keyof SlabFormData)[];
+
+/** Matches the "Every container holds 7 lots" rule and the database default. */
+const LOTS_PER_CONTAINER = 7;
 
 const THICKNESS_OPTIONS: {
   value: SlabFormData["thickness"];
@@ -153,43 +170,20 @@ const SLABS_PER_LOT_RANGE: Record<SlabFormData["thickness"], [number, number]> =
     "3cm": [5, 8],
   };
 
-/** Shared look for inputs and dropdown triggers: tinted, soft, glowing on focus. */
+/** Shared look for inputs: white, thin border, soft ring on focus. Text stays 16 px on phones so iOS does not zoom in. */
 const CONTROL_CLASS =
-  "h-10 w-full rounded-xl border-transparent bg-[#edf5f3] pr-3 text-sm shadow-none ring-1 ring-[#d2e5e1] transition-all hover:bg-[#e5f0ed] focus-visible:border-transparent focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:shadow-[0_0_0_4px_rgba(13,92,99,0.08)] data-[state=open]:bg-white data-[state=open]:ring-2 data-[state=open]:ring-primary/50 data-[state=open]:shadow-[0_0_0_4px_rgba(13,92,99,0.08)] disabled:bg-[#f3f8f7] disabled:ring-[#e2edeb]";
+  "h-9 w-full rounded-lg border border-slate-300 bg-white pr-3 shadow-xs transition-[border-color,box-shadow] hover:border-slate-400 focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/15 disabled:bg-slate-50 pointer-coarse:h-12";
 
 const ERROR_CONTROL_CLASS =
-  "bg-rose-50/70 ring-rose-300 hover:bg-rose-50 aria-invalid:border-transparent aria-invalid:ring-1 aria-invalid:ring-rose-300";
+  "border-rose-400 bg-rose-50/40 hover:border-rose-500 aria-invalid:border-rose-400 aria-invalid:ring-rose-500/15";
 
-const SELECT_CONTENT_CLASS =
-  "rounded-2xl border-0 bg-white/95 p-1 shadow-[0_20px_50px_-20px_rgba(6,47,51,0.35)] ring-1 ring-slate-200 backdrop-blur-xl";
+/** Photo tile button: 36 px with a mouse, 48 px on touch screens. */
+const PHOTO_BUTTON_CLASS =
+  "group/button flex size-9 items-center justify-center rounded-full outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary pointer-coarse:size-12";
 
-const SELECT_ITEM_CLASS = "rounded-xl py-2 pl-2.5 text-sm";
-
-/** Colors for each step card's badge and header glow. */
-const ACCENTS = {
-  teal: {
-    badge: "from-teal-500 to-emerald-500 shadow-teal-500/40",
-    glow: "from-teal-100/80",
-  },
-  violet: {
-    badge: "from-violet-500 to-fuchsia-500 shadow-violet-500/40",
-    glow: "from-violet-100/70",
-  },
-  amber: {
-    badge: "from-amber-400 to-orange-500 shadow-amber-500/40",
-    glow: "from-amber-100/70",
-  },
-  sky: {
-    badge: "from-sky-400 to-blue-500 shadow-sky-500/40",
-    glow: "from-sky-100/70",
-  },
-  rose: {
-    badge: "from-rose-400 to-pink-500 shadow-rose-500/40",
-    glow: "from-rose-100/70",
-  },
-} as const;
-
-type Accent = keyof typeof ACCENTS;
+/** The small white circle drawn inside a photo tile button. */
+const PHOTO_CIRCLE_CLASS =
+  "flex size-7 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm group-hover/button:bg-white pointer-coarse:size-8";
 
 function toNumber(value: string): number | undefined {
   if (value.trim() === "") {
@@ -227,15 +221,6 @@ function formatRange(min: string, max: string): string | undefined {
   }
 
   return low || high || undefined;
-}
-
-/**
- * Runs `next` once a dropdown that just closed has handed focus back to its
- * button. Radix does that in a 0ms timer; opening the next list before it
- * would let that returning focus close the new list straight away.
- */
-function afterDropdownCloses(next: () => void) {
-  window.setTimeout(next, 50);
 }
 
 /** The material dropdowns, in the order a vendor fills them. */
@@ -301,6 +286,18 @@ function advanceCascade(
   return { data: result };
 }
 
+/** First material choice that is empty and has something to pick. */
+function firstEmptyField(data: SlabFormData): CascadeField | null {
+  return (
+    CASCADE.find(
+      (field) => !data[field] && cascadeOptions(field, data).length > 0,
+    ) ?? null
+  );
+}
+
+const isCascadeField = (field: string): field is CascadeField =>
+  (CASCADE as readonly string[]).includes(field);
+
 const LAST_LOT_KEY = "slabtrade_last_lot";
 
 /** Last lot is saved per vendor, so a shared browser doesn't mix them up. */
@@ -363,22 +360,6 @@ function toLot(saved: Record<string, unknown>): SlabFormData {
     veinPattern:
       pickOneOf(saved.veinPattern, ["Long", "Short"] as const, "Long") ||
       "Long",
-  };
-}
-
-/**
- * Wraps a dropdown's change handler so it skips empty values. Inside a form,
- * Radix Select reports "" when its value is set (by a restored draft) before
- * its options have loaded, which would wipe the restored choice. None of
- * these lists has an empty option, so "" never comes from the vendor.
- */
-function ignoreEmpty<Value extends string>(
-  handler: (value: Value) => void,
-): (value: string) => void {
-  return (value) => {
-    if (value) {
-      handler(value as Value);
-    }
   };
 }
 
@@ -473,6 +454,159 @@ const FIELD_SECTION: Record<keyof SlabFormData, string> = {
   veinPattern: "upload-more",
 };
 
+/** The steps, in order. Ids match the top card's step links. */
+const STEPS: readonly StepMeta[] = [
+  {
+    key: "material",
+    id: "upload-material",
+    label: "Material",
+    title: "Material",
+    description: "Where the stone ships from and what it is.",
+    icon: Gem,
+    optional: false,
+  },
+  {
+    key: "lot",
+    id: "upload-lot",
+    label: "Lot",
+    title: "Thickness & lot size",
+    description: "How thick the slabs are and how many make up one lot.",
+    icon: Package,
+    optional: false,
+  },
+  {
+    key: "size",
+    id: "upload-size",
+    label: "Size",
+    title: "Slab size",
+    description: "Slabs in a lot vary in size. Enter the range in inches.",
+    icon: Ruler,
+    optional: false,
+  },
+  {
+    key: "price",
+    id: "upload-price",
+    label: "Price",
+    title: "Price & photos",
+    description: "Set your price and show buyers the actual slabs.",
+    icon: Tag,
+    optional: false,
+  },
+  {
+    key: "details",
+    id: "upload-more",
+    label: "Details",
+    title: "Color & vein",
+    description:
+      "Helps buyers find the look they want. Change these if the preset doesn't match your slabs.",
+    icon: SlidersHorizontal,
+    optional: true,
+  },
+];
+
+const STEP_BY_KEY = Object.fromEntries(
+  STEPS.map((step) => [step.key, step]),
+) as Record<StepKey, StepMeta>;
+
+/**
+ * Which required details of each step are filled in. Drives the top card's
+ * ring, the step states and the preview's progress bar.
+ */
+function stepChecks(data: SlabFormData) {
+  const filled = (value: string) => value.trim() !== "";
+  const materialOptions = data.product
+    ? getMaterialOptions(data.product, data.country || undefined)
+    : [];
+  const finishEnabled =
+    !!data.productCategory && hasFinish(data.productCategory);
+
+  return {
+    material: [
+      filled(data.country),
+      filled(data.portOfLoading),
+      filled(data.productCategory),
+      filled(data.product),
+      ...(materialOptions.length > 0 ? [filled(data.material)] : []),
+      ...(finishEnabled ? [filled(data.finish)] : []),
+    ],
+    lot: [filled(data.slabsPerLot)],
+    size: [
+      filled(data.lengthMin),
+      filled(data.lengthMax),
+      filled(data.widthMin),
+      filled(data.widthMax),
+    ],
+    price: [filled(data.unitPrice)],
+  };
+}
+
+/** First required step that isn't filled in yet. */
+function firstIncompleteStep(data: SlabFormData): StepKey | undefined {
+  const checks = stepChecks(data);
+
+  return (["material", "lot", "size", "price"] as const).find(
+    (key) => !checks[key].every(Boolean),
+  );
+}
+
+/**
+ * Valid values for every field. One step is checked by putting its fields
+ * into these, because the schema's rules that compare fields (material,
+ * finish, min ≤ max, slab count) only run once everything else is valid.
+ */
+const VALID_LOT: ReturnType<typeof toPayload> = {
+  country: "India",
+  portOfLoading: "Mundra",
+  productCategory: "Sinks",
+  product: "Stainless Steel",
+  material: undefined,
+  finish: undefined,
+  thickness: "3cm",
+  slabsPerLot: 6,
+  lengthMin: 110,
+  lengthMax: 110,
+  widthMin: 60,
+  widthMax: 60,
+  unitPrice: 1,
+  colorCategory: "Dark",
+  veinPattern: "Long",
+};
+
+/** Problems with one step's fields, using the same schema as the upload. */
+function stepErrors(
+  data: SlabFormData,
+  stepId: string,
+): Partial<Record<keyof SlabFormData, string>> {
+  const fields = FIELD_ORDER.filter((field) => FIELD_SECTION[field] === stepId);
+  const payload = toPayload(data);
+  const result = createSlabListingSchema.safeParse({
+    ...VALID_LOT,
+    ...Object.fromEntries(fields.map((field) => [field, payload[field]])),
+  });
+  const found: Partial<Record<keyof SlabFormData, string>> = {};
+
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      const field = issue.path[0] as keyof SlabFormData;
+
+      if (fields.includes(field) && !found[field]) {
+        found[field] = issue.message;
+      }
+    }
+  }
+
+  return found;
+}
+
+/** The control to focus for a field with a problem. */
+function fieldSelector(field: keyof SlabFormData): string {
+  if (isCascadeField(field)) {
+    return `#pick-${field}-toggle`;
+  }
+
+  return field === "slabsPerLot" ? "#slabsPerLot-more" : `#${field}`;
+}
+
 function saveLastLot(lot: SlabFormData) {
   const key = lastLotStorageKey();
 
@@ -501,7 +635,21 @@ export default function UploadSlabsPage() {
   const [submitting, setSubmitting] = useState<"create" | "another" | null>(
     null,
   );
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  // Which step is open; only one at a time.
+  const [openStep, setOpenStep] = useState<StepKey | null>("material");
+  // Color and vein always have a value, so this records whether the vendor
+  // went through that step or skipped it.
+  const [detailsState, setDetailsState] = useState<StepState>("todo");
+  const reduceMotion = useReducedMotion();
+  // Covers of the vendor's own earlier listings, by material name.
+  const [materialPhotos, setMaterialPhotos] = useState<Record<string, string>>(
+    {},
+  );
+  // The vendor's own listings, for the top card. Null while loading.
+  const [myListings, setMyListings] = useState<SlabListing[] | null>(null);
+  const [listingsFailed, setListingsFailed] = useState(false);
+  // Bumped to load the listings again, e.g. after an upload.
+  const [listingsVersion, setListingsVersion] = useState(0);
 
   const [images, setImages] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
@@ -622,13 +770,58 @@ export default function UploadSlabsPage() {
     }));
   };
 
-  // Which material dropdown is open. Picking one opens the next empty one,
-  // so the vendor clicks once per field instead of twice.
-  const [openField, setOpenField] = useState<CascadeField | null>(null);
-  const [slabsOpen, setSlabsOpen] = useState(false);
-  // Set when a slab count is picked, so the closing list sends focus to the
-  // length field instead of back to its own button.
-  const focusLengthNext = useRef(false);
+  // Which material choice is open. Picking one opens the next empty one,
+  // so the vendor clicks once per field.
+  const [openField, setOpenField] = useState<CascadeField | null>("country");
+
+  /**
+   * Focuses an element once React has drawn it, and scrolls it up when it
+   * sits low on the screen or off it, after the step has slid open.
+   */
+  const focusAndReveal = (
+    selector: string,
+    block: ScrollLogicalPosition = "start",
+  ) => {
+    window.setTimeout(() => {
+      const element = document.querySelector<HTMLElement>(selector);
+
+      element?.focus({ preventScroll: true });
+      window.setTimeout(
+        () => {
+          if (!element?.isConnected) {
+            return;
+          }
+
+          const { top, bottom } = element.getBoundingClientRect();
+
+          if (top < 16 || bottom > window.innerHeight * 0.75) {
+            element.scrollIntoView({
+              behavior: reduceMotion ? "auto" : "smooth",
+              block,
+            });
+          }
+        },
+        reduceMotion ? 0 : 280,
+      );
+    }, 30);
+  };
+
+  /** Opens a step on its own, Material with its first empty choice. */
+  const openStepAt = (key: StepKey) => {
+    setOpenStep(key);
+
+    if (key === "material" && openField === null) {
+      setOpenField(firstEmptyField(formData));
+    }
+
+    focusAndReveal(`#${STEP_BY_KEY[key].id}-header`);
+  };
+
+  /** Opens a saved, copied or quick-filled lot at its first missing step. */
+  const openLot = (lot: SlabFormData) => {
+    setOpenStep(firstIncompleteStep(lot) ?? "price");
+    setOpenField(firstEmptyField(lot));
+  };
 
   // The vendor's last uploaded lot, offered as a one-click fill.
   const [lastLot, setLastLot] = useState<SlabFormData | null>(null);
@@ -664,18 +857,72 @@ export default function UploadSlabsPage() {
 
     if (draft && !sameLot(draft, INITIAL_FORM_DATA)) {
       setFormData(draft);
+      openLot(draft);
       toast.info("We kept your unsaved lot", {
         description: "Everything you typed is back. Photos need adding again.",
         duration: 8000,
         action: {
           label: "Start over",
-          onClick: () => setFormData(INITIAL_FORM_DATA),
+          onClick: () => {
+            setFormData(INITIAL_FORM_DATA);
+            setOpenStep("material");
+            setOpenField("country");
+          },
         },
       });
     }
 
     draftReady.current = true;
   }, []);
+
+  // The vendor's own listings: counts for the top card, and real photos
+  // for the material tiles.
+  useEffect(() => {
+    const accessToken = authStorage.getAccessToken();
+
+    if (!accessToken) {
+      return;
+    }
+
+    let cancelled = false;
+
+    slabService
+      .getMySlabListings(accessToken)
+      .then((response) => {
+        if (cancelled) {
+          return;
+        }
+
+        const photos: Record<string, string> = {};
+
+        for (const listing of response.data) {
+          const cover = listing.images[0];
+
+          if (cover && !photos[listing.materialName]) {
+            photos[listing.materialName] = getSlabImageUrl(cover);
+          }
+        }
+
+        setMaterialPhotos(photos);
+        setMyListings(response.data);
+      })
+      .catch(() => {
+        // The tiles keep the stone placeholder; the top card offers a retry.
+        if (!cancelled) {
+          setListingsFailed(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [listingsVersion]);
+
+  const reloadListings = () => {
+    setListingsFailed(false);
+    setMyListings(null);
+    setListingsVersion((version) => version + 1);
+  };
 
   useEffect(() => {
     const key = draftStorageKey();
@@ -713,7 +960,12 @@ export default function UploadSlabsPage() {
         return;
       }
 
-      setFormData(lotFromListing(listing));
+      const lot = lotFromListing(listing);
+
+      setFormData(lot);
+      // Same as openLot, written out so this function only uses setters.
+      setOpenStep(firstIncompleteStep(lot) ?? "price");
+      setOpenField(firstEmptyField(lot));
       setErrors({});
       setQuickFillHidden(true);
       toast.success(`Copied from ${listing.materialName}`, {
@@ -752,9 +1004,12 @@ export default function UploadSlabsPage() {
       return cleared;
     });
 
-    if (fieldToOpen) {
-      afterDropdownCloses(() => setOpenField(fieldToOpen));
-    }
+    // Open the next empty choice. With none left, Material is complete, so
+    // point at its Continue button. The picked tile closes, so focus moves.
+    setOpenField(fieldToOpen ?? null);
+    focusAndReveal(
+      fieldToOpen ? `#pick-${fieldToOpen}-toggle` : "#upload-material-continue",
+    );
   };
 
   // Changing a parent dropdown clears the child, since its options change.
@@ -795,9 +1050,8 @@ export default function UploadSlabsPage() {
     applyCascade({ ...formData, finish }, "finish");
   };
 
-  // The slabs-per-lot dropdown lists the thickness's range, so a new
-  // thickness clears a count that is outside the new range, and opens the
-  // dropdown so the vendor can pick a new count straight away.
+  // Each thickness has its own slab-count range, so a new thickness clears
+  // a count that is outside the new range.
   const handleThicknessChange = (thickness: SlabFormData["thickness"]) => {
     const [min, max] = SLABS_PER_LOT_RANGE[thickness];
     const count = toNumber(formData.slabsPerLot);
@@ -813,16 +1067,6 @@ export default function UploadSlabsPage() {
       thickness: undefined,
       slabsPerLot: undefined,
     }));
-
-    if (!stillValid) {
-      afterDropdownCloses(() => setSlabsOpen(true));
-    }
-  };
-
-  // After the slab count, move straight on to typing the length.
-  const handleSlabsPerLotChange = (slabsPerLot: string) => {
-    handleChange("slabsPerLot", slabsPerLot);
-    focusLengthNext.current = !formData.lengthMin;
   };
 
   const handleQuickFill = () => {
@@ -833,6 +1077,7 @@ export default function UploadSlabsPage() {
     const before = formData;
 
     setFormData(lastLot);
+    openLot(lastLot);
     setErrors({});
     setQuickFillHidden(true);
 
@@ -886,23 +1131,27 @@ export default function UploadSlabsPage() {
 
       setErrors(fieldErrors);
 
-      const firstField = result.error.issues[0]?.path[0] as
-        | keyof SlabFormData
-        | undefined;
+      // Open the step with the first problem, in the order the steps show
+      // them, and point at it.
+      const firstField = FIELD_ORDER.find((field) => fieldErrors[field]);
+      const step = firstField
+        ? STEPS.find((item) => item.id === FIELD_SECTION[firstField])
+        : undefined;
 
-      if (firstField && FIELD_SECTION[firstField]) {
-        if (FIELD_SECTION[firstField] === "upload-more") {
-          setDetailsOpen(true);
+      if (firstField && step) {
+        setOpenStep(step.key);
+
+        if (isCascadeField(firstField)) {
+          setOpenField(firstField);
         }
 
-        document
-          .getElementById(FIELD_SECTION[firstField])
-          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        focusAndReveal(fieldSelector(firstField), "center");
       }
 
       toast.error("Please check the form", {
         description:
-          result.error.issues[0]?.message ?? "Some fields need your attention.",
+          (firstField && fieldErrors[firstField]) ??
+          "Some fields need your attention.",
       });
 
       return false;
@@ -917,6 +1166,9 @@ export default function UploadSlabsPage() {
     setFormData(INITIAL_FORM_DATA);
     setErrors({});
     setImages([]);
+    setOpenStep("material");
+    setOpenField("country");
+    setDetailsState("todo");
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -969,6 +1221,8 @@ export default function UploadSlabsPage() {
       // Offer this lot as the quick fill for the next upload.
       saveLastLot(formData);
       setLastLot(formData);
+      // The top card's counts include the new lot.
+      setListingsVersion((version) => version + 1);
 
       const viewMySlabs = {
         label: "View my slabs",
@@ -988,12 +1242,8 @@ export default function UploadSlabsPage() {
           action: viewMySlabs,
         });
 
-        window.setTimeout(() => {
-          const price = document.getElementById("unitPrice");
-
-          price?.scrollIntoView({ behavior: "smooth", block: "center" });
-          price?.focus({ preventScroll: true });
-        }, 0);
+        setOpenStep("price");
+        focusAndReveal("#unitPrice", "center");
       } else {
         toast.success("Slab lot uploaded", {
           description: `${response.data.materialName} is waiting for admin approval, then buyers will see it.`,
@@ -1017,10 +1267,6 @@ export default function UploadSlabsPage() {
   };
 
   const [slabsMin, slabsMax] = SLABS_PER_LOT_RANGE[formData.thickness];
-  const slabCountOptions = Array.from(
-    { length: slabsMax - slabsMin + 1 },
-    (_, index) => String(slabsMin + index),
-  );
 
   const areaMin = squareFeet(
     toNumber(formData.lengthMin),
@@ -1038,24 +1284,12 @@ export default function UploadSlabsPage() {
       : undefined;
 
   // Progress for the banner ring, step links and preview.
-  const filled = (value: string) => value.trim() !== "";
-
-  const materialChecks = [
-    filled(formData.country),
-    filled(formData.portOfLoading),
-    filled(formData.productCategory),
-    filled(formData.product),
-    ...(materialOptions.length > 0 ? [filled(formData.material)] : []),
-    ...(finishEnabled ? [filled(formData.finish)] : []),
-  ];
-  const lotChecks = [filled(formData.slabsPerLot)];
-  const sizeChecks = [
-    filled(formData.lengthMin),
-    filled(formData.lengthMax),
-    filled(formData.widthMin),
-    filled(formData.widthMax),
-  ];
-  const priceChecks = [filled(formData.unitPrice)];
+  const {
+    material: materialChecks,
+    lot: lotChecks,
+    size: sizeChecks,
+    price: priceChecks,
+  } = stepChecks(formData);
 
   const allChecks = [
     ...materialChecks,
@@ -1070,14 +1304,6 @@ export default function UploadSlabsPage() {
   const lotDone = lotChecks.every(Boolean);
   const sizeDone = sizeChecks.every(Boolean);
   const priceDone = priceChecks.every(Boolean);
-
-  const steps = [
-    { id: "upload-material", label: "Material", done: materialDone },
-    { id: "upload-lot", label: "Lot", done: lotDone },
-    { id: "upload-size", label: "Size", done: sizeDone },
-    { id: "upload-price", label: "Price", done: priceDone },
-    { id: "upload-more", label: "Details", done: true },
-  ];
 
   const lengthLabel = formatRange(formData.lengthMin, formData.lengthMax);
   const widthLabel = formatRange(formData.widthMin, formData.widthMax);
@@ -1104,6 +1330,910 @@ export default function UploadSlabsPage() {
     .filter(Boolean)
     .join(" · ");
 
+  const lengthText = describeRange(
+    toNumber(formData.lengthMin),
+    toNumber(formData.lengthMax),
+  );
+  const widthText = describeRange(
+    toNumber(formData.widthMin),
+    toNumber(formData.widthMax),
+  );
+
+  // Step states for the progress bar and step headers.
+  const stepStates: Record<StepKey, StepState> = {
+    material: materialDone ? "done" : "todo",
+    lot: lotDone ? "done" : "todo",
+    size: sizeDone ? "done" : "todo",
+    price: priceDone ? "done" : "todo",
+    details: detailsState,
+  };
+
+  const countText = (checks: boolean[]) => {
+    const count = checks.filter(Boolean).length;
+
+    return count === 0 ? "Not started" : `${count} of ${checks.length} filled`;
+  };
+
+  const todoText: Record<StepKey, string> = {
+    material: countText(materialChecks),
+    lot: countText(lotChecks),
+    size: countText(sizeChecks),
+    price: countText(priceChecks),
+    details: "Optional",
+  };
+
+  const photoCount = images.length;
+  const summaries: Record<StepKey, string | undefined> = {
+    material:
+      [
+        formData.material || formData.product,
+        formData.finish,
+        formData.country &&
+          [formData.country, formData.portOfLoading]
+            .filter(Boolean)
+            .join(" · "),
+      ]
+        .filter(Boolean)
+        .join(" · ") || undefined,
+    lot: [
+      `${THICKNESS_INCHES[formData.thickness]} (${metricThickness(formData.thickness)})`,
+      formData.slabsPerLot && `${formData.slabsPerLot} slabs per lot`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    size: [sizeLabel, areaLabel].filter(Boolean).join(" · ") || undefined,
+    price: [
+      priceLabel,
+      photoCount > 0
+        ? `${photoCount} ${photoCount === 1 ? "photo" : "photos"}`
+        : "No photos",
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    details: `${formData.colorCategory} · ${formData.veinPattern} vein`,
+  };
+
+  const colorTile =
+    COLOR_OPTIONS.find((option) => option.value === formData.colorCategory)
+      ?.tile ?? "";
+
+  // Small pictures for steps that are done, shown in their one-line summary.
+  const thumbs: Partial<Record<StepKey, ReactNode>> = {
+    material: (
+      <MaterialThumb
+        key={formData.material}
+        src={materialPhotos[formData.material]}
+        className="size-full"
+      />
+    ),
+    lot: (
+      // Wider than the box, so the edge shows up large; the overflow is cut off.
+      <span className="flex size-full items-center justify-center overflow-hidden bg-slate-50">
+        <span className="w-16 shrink-0">
+          <ThicknessEdge thickness={formData.thickness} />
+        </span>
+      </span>
+    ),
+    size: (
+      <span className="flex size-full items-center bg-slate-50 p-1">
+        <SizeDiagram
+          lengthMin={toNumber(formData.lengthMin)}
+          lengthMax={toNumber(formData.lengthMax)}
+          widthMin={toNumber(formData.widthMin)}
+          widthMax={toNumber(formData.widthMax)}
+        />
+      </span>
+    ),
+    price: imagePreviews[0] ? (
+      <img src={imagePreviews[0]} alt="" className="size-full object-cover" />
+    ) : undefined,
+    details: <span className={cn("size-full bg-gradient-to-br", colorTile)} />,
+  };
+
+  const stepHasError = (stepId: string) =>
+    FIELD_ORDER.some(
+      (field) => errors[field] && FIELD_SECTION[field] === stepId,
+    );
+
+  const toggleStep = (key: StepKey) => {
+    if (openStep === key) {
+      setOpenStep(null);
+    } else {
+      openStepAt(key);
+    }
+  };
+
+  /** The next step still to do after this one, going round to the start. */
+  const nextStepAfter = (from: StepKey): StepKey | undefined => {
+    const order = STEPS.map((step) => step.key);
+    const at = order.indexOf(from);
+
+    return [...order.slice(at + 1), ...order.slice(0, at)].find(
+      (key) => stepStates[key] === "todo",
+    );
+  };
+
+  // Says where the button goes, e.g. "Next: Slab size". "Done" when every
+  // step is finished, since the button then points at Upload.
+  const continueLabel = (from: StepKey) => {
+    const next = nextStepAfter(from);
+
+    return next ? `Next: ${STEP_BY_KEY[next].title}` : "Done";
+  };
+
+  /** Opens the next step still to do, or points at Upload when none is left. */
+  const goToNextStep = (from: StepKey) => {
+    const next = nextStepAfter(from);
+
+    if (next) {
+      openStepAt(next);
+      return;
+    }
+
+    setOpenStep(null);
+    focusAndReveal("form aside button[value='create']", "center");
+  };
+
+  // Required steps check their own fields with the upload's rules before
+  // moving on. The optional step never blocks.
+  const handleContinue = (key: StepKey) => {
+    if (key === "details") {
+      setDetailsState("done");
+    } else {
+      const found = stepErrors(formData, STEP_BY_KEY[key].id);
+      const first = FIELD_ORDER.find((field) => found[field]);
+
+      if (first) {
+        setErrors((previous) => ({ ...previous, ...found }));
+
+        if (isCascadeField(first)) {
+          setOpenField(first);
+        }
+
+        focusAndReveal(fieldSelector(first), "center");
+        return;
+      }
+    }
+
+    goToNextStep(key);
+  };
+
+  const handleSkipDetails = () => {
+    setDetailsState("skipped");
+    goToNextStep("details");
+  };
+
+  // Tiles report every click. Picking the current value again only closes
+  // its list, so it doesn't clear the choices that depend on it.
+  const pickOnce =
+    (current: string, handler: (value: string) => void) => (value: string) => {
+      if (value === current) {
+        setOpenField(null);
+        return;
+      }
+
+      handler(value);
+    };
+
+  const tileColumns = "grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4";
+
+  const stepBodies: Record<StepKey, ReactNode> = {
+    material: (
+      <div className="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <FieldGroup
+          id="pick-country"
+          label="Country"
+          required
+          value={formData.country}
+          expanded={openField === "country"}
+          onToggle={(open) => handleCascadeOpen("country", open)}
+          error={errors.country}
+        >
+          <ChoiceTiles
+            label="Country"
+            noun="countries"
+            size="sm"
+            className={tileColumns}
+            choices={COUNTRIES.map((country) => ({
+              value: country,
+              label: country,
+              hint: `${COUNTRY_PORTS[country].length} ports`,
+            }))}
+            value={formData.country}
+            onSelect={pickOnce(formData.country, (value) =>
+              handleCountryChange(value as Country),
+            )}
+            disabled={loading}
+            inputClassName={CONTROL_CLASS}
+          />
+        </FieldGroup>
+
+        <FieldGroup
+          id="pick-portOfLoading"
+          label="Port of loading"
+          required
+          value={formData.portOfLoading}
+          unavailable={formData.country ? undefined : "Pick a country first"}
+          expanded={openField === "portOfLoading"}
+          onToggle={(open) => handleCascadeOpen("portOfLoading", open)}
+          error={errors.portOfLoading}
+        >
+          <ChoiceTiles
+            label="Port of loading"
+            noun="ports"
+            size="sm"
+            className={tileColumns}
+            choices={(formData.country
+              ? COUNTRY_PORTS[formData.country]
+              : []
+            ).map((port) => ({ value: port, label: port }))}
+            value={formData.portOfLoading}
+            onSelect={pickOnce(formData.portOfLoading, handlePortChange)}
+            disabled={loading}
+            inputClassName={CONTROL_CLASS}
+          />
+        </FieldGroup>
+
+        <FieldGroup
+          id="pick-productCategory"
+          label="Product"
+          required
+          value={formData.productCategory}
+          thumb={
+            formData.productCategory ? (
+              <ProductVisual category={formData.productCategory} />
+            ) : undefined
+          }
+          expanded={openField === "productCategory"}
+          onToggle={(open) => handleCascadeOpen("productCategory", open)}
+          error={errors.productCategory}
+        >
+          <ChoiceTiles
+            label="Product"
+            noun="products"
+            size="lg"
+            className="grid-cols-2 @3xl:grid-cols-3"
+            choices={PRODUCT_CATEGORIES.map((category) => ({
+              value: category,
+              label: category,
+              hint: PRODUCT_CATALOG[category].join(", "),
+              visual: <ProductVisual category={category} />,
+            }))}
+            value={formData.productCategory}
+            onSelect={pickOnce(formData.productCategory, (value) =>
+              handleProductCategoryChange(value as ProductCategory),
+            )}
+            disabled={loading}
+          />
+        </FieldGroup>
+
+        <FieldGroup
+          id="pick-product"
+          label="Sub-product"
+          required
+          value={formData.product}
+          unavailable={
+            formData.productCategory ? undefined : "Pick a product first"
+          }
+          expanded={openField === "product"}
+          onToggle={(open) => handleCascadeOpen("product", open)}
+          error={errors.product}
+        >
+          <ChoiceTiles
+            label="Sub-product"
+            noun="sub-products"
+            size="md"
+            className="grid-cols-2 @3xl:grid-cols-3"
+            choices={(formData.productCategory
+              ? PRODUCT_CATALOG[formData.productCategory]
+              : []
+            ).map((product) => {
+              const count = getMaterialOptions(
+                product,
+                formData.country || undefined,
+              ).length;
+
+              return {
+                value: product,
+                label: product,
+                hint:
+                  count > 0
+                    ? `${count.toLocaleString("en-US")} materials`
+                    : undefined,
+              };
+            })}
+            value={formData.product}
+            onSelect={pickOnce(formData.product, handleProductChange)}
+            disabled={loading}
+          />
+        </FieldGroup>
+
+        <FieldGroup
+          id="pick-material"
+          label="Material"
+          required={materialOptions.length > 0}
+          value={formData.material}
+          thumb={
+            formData.material ? (
+              <MaterialThumb
+                key={formData.material}
+                src={materialPhotos[formData.material]}
+                className="size-full"
+              />
+            ) : undefined
+          }
+          unavailable={
+            !formData.product
+              ? "Pick a sub-product first"
+              : materialOptions.length === 0
+                ? `Not needed. No materials are listed for ${formData.product}.`
+                : undefined
+          }
+          expanded={openField === "material"}
+          onToggle={(open) => handleCascadeOpen("material", open)}
+          error={errors.material}
+        >
+          <ChoiceTiles
+            label="Material"
+            noun="materials"
+            size="sm"
+            className={tileColumns}
+            choices={materialOptions.map((material) => ({
+              value: material,
+              label: material,
+              visual: (
+                <MaterialThumb
+                  src={materialPhotos[material]}
+                  className="size-full"
+                />
+              ),
+            }))}
+            value={formData.material}
+            onSelect={pickOnce(formData.material, handleMaterialChange)}
+            disabled={loading}
+            inputClassName={CONTROL_CLASS}
+          />
+        </FieldGroup>
+
+        <FieldGroup
+          id="pick-finish"
+          label="Finish"
+          required={finishEnabled}
+          value={formData.finish}
+          thumb={
+            formData.finish ? (
+              <FinishVisual finish={formData.finish} />
+            ) : undefined
+          }
+          unavailable={
+            !formData.productCategory
+              ? "Pick a product first"
+              : !finishEnabled
+                ? "Not needed for sinks"
+                : undefined
+          }
+          expanded={openField === "finish"}
+          onToggle={(open) => handleCascadeOpen("finish", open)}
+          error={errors.finish}
+        >
+          <ChoiceTiles
+            label="Finish"
+            noun="finishes"
+            size="md"
+            className="grid-cols-2 @lg:grid-cols-3 @3xl:grid-cols-4"
+            choices={FINISHES.map((finish) => ({
+              value: finish,
+              label: finish,
+              visual: <FinishVisual finish={finish} />,
+            }))}
+            value={formData.finish}
+            onSelect={pickOnce(formData.finish, (value) =>
+              handleFinishChange(value as Finish),
+            )}
+            disabled={loading}
+          />
+        </FieldGroup>
+      </div>
+    ),
+    lot: (
+      <div className="space-y-4">
+        <div>
+          <p className="mb-1.5 text-[13px] font-medium text-slate-800">
+            Thickness
+          </p>
+          <ChoiceTiles
+            label="Thickness"
+            size="md"
+            className="grid-cols-2 @3xl:max-w-xl"
+            visualClassName="@lg:w-14"
+            choices={THICKNESS_OPTIONS.map((option) => ({
+              value: option.value,
+              label: `${THICKNESS_INCHES[option.value]} · ${metricThickness(option.value)}`,
+              hint: option.hint,
+              visual: (
+                // Close-up of the slab edge, so the difference is easy to see.
+                <span className="flex size-full items-center justify-center overflow-hidden bg-slate-50 @lg:justify-end">
+                  <span className="w-24 shrink-0">
+                    <ThicknessEdge thickness={option.value} />
+                  </span>
+                </span>
+              ),
+            }))}
+            value={formData.thickness}
+            onSelect={(value) => {
+              if (value !== formData.thickness) {
+                handleThicknessChange(value as SlabFormData["thickness"]);
+              }
+            }}
+            disabled={loading}
+          />
+        </div>
+
+        <div>
+          <p
+            id="slabsPerLot-label"
+            className="mb-1.5 flex items-center gap-1 text-[13px] font-medium text-slate-800"
+          >
+            Slabs per lot
+            <span aria-hidden className="text-rose-500">
+              *
+            </span>
+            <span className="sr-only">(required)</span>
+          </p>
+          <SlabCountStepper
+            id="slabsPerLot"
+            labelledBy="slabsPerLot-label"
+            value={formData.slabsPerLot}
+            min={slabsMin}
+            max={slabsMax}
+            onChange={(value) => handleChange("slabsPerLot", value)}
+            thickness={formData.thickness}
+            lotsPerContainer={LOTS_PER_CONTAINER}
+            disabled={loading}
+            invalid={!!errors.slabsPerLot}
+          />
+          {errors.slabsPerLot && (
+            <p className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600">
+              <CircleAlert className="size-3.5 shrink-0" />
+              {errors.slabsPerLot}
+            </p>
+          )}
+        </div>
+      </div>
+    ),
+    size: (
+      <>
+        <div className="grid gap-4 @3xl:grid-cols-[minmax(0,1fr)_220px]">
+          <div className="space-y-4">
+            <Field
+              label="Length"
+              required
+              error={errors.lengthMin ?? errors.lengthMax}
+              hint={
+                <>
+                  Between 100 and 140 in (8 ft 4 in – 11 ft 8 in).
+                  {lengthText && (
+                    <span className="mt-0.5 block font-medium text-slate-700">
+                      Entered: {lengthText}
+                    </span>
+                  )}
+                </>
+              }
+            >
+              <div className="flex items-center gap-2">
+                <UnitInput
+                  id="lengthMin"
+                  prefix="Min"
+                  suffix="in"
+                  placeholder="100"
+                  value={formData.lengthMin}
+                  onChange={(value) => handleChange("lengthMin", value)}
+                  onBlur={() => validateField("lengthMin")}
+                  disabled={loading}
+                  invalid={!!errors.lengthMin}
+                />
+                <span className="text-slate-400">–</span>
+                <UnitInput
+                  id="lengthMax"
+                  prefix="Max"
+                  suffix="in"
+                  placeholder="140"
+                  value={formData.lengthMax}
+                  onChange={(value) => handleChange("lengthMax", value)}
+                  onBlur={() => validateField("lengthMax")}
+                  disabled={loading}
+                  invalid={!!errors.lengthMax}
+                />
+              </div>
+            </Field>
+
+            <Field
+              label="Width"
+              required
+              error={errors.widthMin ?? errors.widthMax}
+              hint={
+                <>
+                  Between 57 and 85 in (4 ft 9 in – 7 ft 1 in).
+                  {widthText && (
+                    <span className="mt-0.5 block font-medium text-slate-700">
+                      Entered: {widthText}
+                    </span>
+                  )}
+                </>
+              }
+            >
+              <div className="flex items-center gap-2">
+                <UnitInput
+                  id="widthMin"
+                  prefix="Min"
+                  suffix="in"
+                  placeholder="57"
+                  value={formData.widthMin}
+                  onChange={(value) => handleChange("widthMin", value)}
+                  onBlur={() => validateField("widthMin")}
+                  disabled={loading}
+                  invalid={!!errors.widthMin}
+                />
+                <span className="text-slate-400">–</span>
+                <UnitInput
+                  id="widthMax"
+                  prefix="Max"
+                  suffix="in"
+                  placeholder="85"
+                  value={formData.widthMax}
+                  onChange={(value) => handleChange("widthMax", value)}
+                  onBlur={() => validateField("widthMax")}
+                  disabled={loading}
+                  invalid={!!errors.widthMax}
+                />
+              </div>
+            </Field>
+          </div>
+
+          <figure className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 @max-3xl:max-w-sm">
+            <SizeDiagram
+              lengthMin={toNumber(formData.lengthMin)}
+              lengthMax={toNumber(formData.lengthMax)}
+              widthMin={toNumber(formData.widthMin)}
+              widthMax={toNumber(formData.widthMax)}
+            />
+            <figcaption>
+              <ul className="mt-2 space-y-1 text-[11px] text-slate-600">
+                <li className="flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="size-2.5 shrink-0 rounded-sm bg-teal-500/30 ring-1 ring-primary"
+                  />
+                  Smallest slab: {formData.lengthMin || "—"} ×{" "}
+                  {formData.widthMin || "—"} in
+                </li>
+                <li className="flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="size-2.5 shrink-0 rounded-sm bg-teal-500/10 ring-1 ring-primary"
+                  />
+                  Largest slab: {formData.lengthMax || "—"} ×{" "}
+                  {formData.widthMax || "—"} in
+                </li>
+                <li className="flex items-center gap-2">
+                  <span
+                    aria-hidden
+                    className="size-2.5 shrink-0 rounded-sm border border-dashed border-slate-400"
+                  />
+                  Largest size allowed: 140 × 85 in
+                </li>
+              </ul>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                Drawn to scale.
+              </p>
+            </figcaption>
+          </figure>
+        </div>
+
+        <div
+          className={cn(
+            "mt-4 flex items-center gap-2.5 rounded-lg border px-3 py-2 transition-colors",
+            areaLabel
+              ? "border-teal-200 bg-teal-50/60"
+              : "border-slate-200 bg-slate-50/60",
+          )}
+        >
+          <Sparkles
+            aria-hidden
+            className={cn(
+              "size-4 shrink-0",
+              areaLabel ? "text-primary" : "text-slate-400",
+            )}
+          />
+          <div className="min-w-0 text-[13px]">
+            {areaLabel ? (
+              <p className="text-slate-700">
+                Approx.{" "}
+                <strong className="font-semibold text-slate-900">
+                  {areaLabel}
+                </strong>{" "}
+                per slab
+              </p>
+            ) : (
+              <p className="text-slate-500">
+                Enter length and width to see the area per slab.
+              </p>
+            )}
+            <p className="text-xs text-slate-500">
+              Worked out for you: (length × width) ÷ 144
+            </p>
+          </div>
+        </div>
+      </>
+    ),
+    price: (
+      <div className="grid gap-5 @3xl:grid-cols-[220px_minmax(0,1fr)]">
+        <Field
+          label="Unit price"
+          required
+          error={errors.unitPrice}
+          htmlFor="unitPrice"
+        >
+          <UnitInput
+            id="unitPrice"
+            prefix="$"
+            placeholder="0.00"
+            value={formData.unitPrice}
+            onChange={(value) => handleChange("unitPrice", value)}
+            onBlur={() => validateField("unitPrice")}
+            disabled={loading}
+            invalid={!!errors.unitPrice}
+            large
+          />
+        </Field>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <Label className="text-[13px] font-medium text-slate-800">
+              Photos
+              <span className="rounded-md bg-teal-50 px-1.5 text-[11px] leading-5 font-medium text-teal-800">
+                Optional
+              </span>
+            </Label>
+            <span className="text-xs text-slate-500 tabular-nums">
+              {images.length} / {MAX_IMAGES}
+            </span>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            className="hidden"
+            onChange={(event) => handleAddImages(event.target.files)}
+            disabled={loading}
+          />
+
+          {images.length === 0 && (
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={() => setDragging(false)}
+              onDrop={handleDrop}
+              className={cn(
+                "relative flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-5 text-center transition-colors hover:border-slate-400",
+                dragging && "border-primary bg-teal-50/60",
+              )}
+            >
+              <span className="flex size-9 items-center justify-center rounded-lg bg-white text-slate-600 shadow-xs ring-1 ring-slate-200">
+                <CloudUpload className="size-4" />
+              </span>
+              <p className="mt-2 text-[13px] text-slate-600">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={loading}
+                  // The click area covers the whole box, so it is easy to hit.
+                  className="rounded font-semibold text-primary outline-hidden after:absolute after:inset-0 after:rounded-xl hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span className="pointer-coarse:hidden">Click to upload</span>
+                  <span className="hidden pointer-coarse:inline">
+                    Tap to add photos
+                  </span>
+                </button>
+                <span className="pointer-coarse:hidden"> or drag and drop</span>
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                JPEG, PNG or WebP · up to {MAX_IMAGE_SIZE_MB}MB each
+              </p>
+            </div>
+          )}
+
+          {imagePreviews.length > 0 && (
+            <>
+              <div className="grid grid-cols-2 gap-2 @lg:grid-cols-3 @xl:grid-cols-4">
+                {imagePreviews.map((src, index) => (
+                  <div
+                    key={src}
+                    className={cn(
+                      "group relative aspect-[4/3] overflow-hidden rounded-lg bg-slate-100 ring-1 ring-slate-200",
+                      index === 0 && "ring-2 ring-primary",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setViewerIndex(index)}
+                      aria-label={`View photo ${index + 1}`}
+                      className="block size-full cursor-zoom-in"
+                    >
+                      <img
+                        src={src}
+                        alt={`Slab photo ${index + 1}`}
+                        className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    </button>
+
+                    {index === 0 ? (
+                      <span className="pointer-events-none absolute top-2 left-2 flex items-center gap-1 rounded-lg bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm">
+                        <Star className="size-3 fill-current" />
+                        Cover
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleMakeCover(index)}
+                        disabled={loading}
+                        className="group/cover absolute top-1 left-1 flex rounded-lg p-1 transition-opacity outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-visible:opacity-100 pointer-coarse:top-auto pointer-coarse:bottom-0 pointer-coarse:left-0 pointer-coarse:min-h-12 pointer-coarse:items-end pointer-coarse:p-2"
+                      >
+                        <span className="flex items-center gap-1 rounded-lg bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 shadow-sm group-hover/cover:bg-white pointer-coarse:py-1 pointer-coarse:text-xs">
+                          <Star className="size-3" />
+                          Make cover
+                        </span>
+                      </button>
+                    )}
+
+                    <div className="absolute top-1 right-1 flex transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100 pointer-coarse:top-0 pointer-coarse:right-0">
+                      {/* On touch screens a tap on the photo already opens it full size. */}
+                      <button
+                        type="button"
+                        onClick={() => setViewerIndex(index)}
+                        aria-label={`Open photo ${index + 1} full size`}
+                        className={cn(
+                          PHOTO_BUTTON_CLASS,
+                          "pointer-coarse:hidden",
+                        )}
+                      >
+                        <span className={PHOTO_CIRCLE_CLASS}>
+                          <Maximize2 className="size-3.5" />
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(index)}
+                        disabled={loading}
+                        aria-label={`Remove photo ${index + 1}`}
+                        className={PHOTO_BUTTON_CLASS}
+                      >
+                        <span
+                          className={cn(
+                            PHOTO_CIRCLE_CLASS,
+                            "group-hover/button:text-rose-600",
+                          )}
+                        >
+                          <X className="size-3.5" />
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {images.length < MAX_IMAGES && (
+                  <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={handleDrop}
+                    className={cn(
+                      "aspect-[4/3] rounded-lg border border-dashed border-slate-300 transition-colors",
+                      dragging && "border-primary bg-primary/5",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={loading}
+                      className="flex size-full flex-col items-center justify-center gap-1 text-slate-400 transition-colors hover:text-primary"
+                    >
+                      <ImagePlus className="size-5" />
+                      <span className="text-xs font-medium">Add more</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-xs text-slate-500">
+                <span className="pointer-coarse:hidden">Click</span>
+                <span className="hidden pointer-coarse:inline">Tap</span> a
+                photo to see it full size. The cover photo is what buyers see
+                first.
+              </p>
+            </>
+          )}
+        </div>
+      </div>
+    ),
+    details: (
+      <>
+        <div className="space-y-4">
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-slate-800">
+              Color
+            </p>
+            <ChoiceTiles
+              label="Color"
+              size="sm"
+              className="grid-cols-3 @lg:max-w-md"
+              visualClassName="size-5 rounded-full"
+              choices={COLOR_OPTIONS.map((color) => ({
+                value: color.value,
+                label: color.value,
+                visual: (
+                  <span
+                    className={cn("size-full bg-gradient-to-br", color.tile)}
+                  />
+                ),
+              }))}
+              value={formData.colorCategory}
+              onSelect={(value) => {
+                handleChange(
+                  "colorCategory",
+                  value as SlabFormData["colorCategory"],
+                );
+                setDetailsState("done");
+              }}
+              disabled={loading}
+            />
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium text-slate-800">
+              Vein pattern
+            </p>
+            <ChoiceTiles
+              label="Vein pattern"
+              size="md"
+              className="grid-cols-2 @lg:max-w-xl"
+              choices={VEIN_OPTIONS.map((vein) => ({
+                value: vein,
+                label: `${vein} vein`,
+                hint:
+                  vein === "Long"
+                    ? "Lines run along the slab"
+                    : "Short, broken lines",
+                visual: (
+                  <VeinIllustration
+                    pattern={vein}
+                    className="size-full rounded-none ring-0"
+                  />
+                ),
+              }))}
+              value={formData.veinPattern}
+              onSelect={(value) => {
+                handleChange(
+                  "veinPattern",
+                  value as SlabFormData["veinPattern"],
+                );
+                setDetailsState("done");
+              }}
+              disabled={loading}
+            />
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <StoneSwatch
+            color={formData.colorCategory}
+            vein={formData.veinPattern}
+          />
+        </div>
+      </>
+    ),
+  };
+
   return (
     <div className="relative isolate mx-auto max-w-7xl space-y-6">
       {/* Soft color behind the glass cards */}
@@ -1117,7 +2247,13 @@ export default function UploadSlabsPage() {
       </div>
 
       <UploadHero
-        steps={steps}
+        inventory={
+          <InventorySummary
+            listings={myListings}
+            failed={listingsFailed}
+            onRetry={reloadListings}
+          />
+        }
         progress={progress}
         doneCount={doneCount}
         total={allChecks.length}
@@ -1143,675 +2279,60 @@ export default function UploadSlabsPage() {
             />
           )}
 
-          <Panel
-            id="upload-material"
-            step={1}
-            icon={Gem}
-            accent="teal"
-            title="Material"
-            description="Where the stone ships from and what it is."
-            complete={materialDone}
+          <section
+            aria-labelledby="lot-steps-title"
+            className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-16px_rgba(15,23,42,0.12)]"
           >
-            <div className="grid gap-x-4 gap-y-4 @lg:grid-cols-2 @4xl:grid-cols-3">
-              <Field
-                label="Country"
-                icon={Globe}
-                required
-                error={errors.country}
-              >
-                <SearchableSelect
-                  value={formData.country}
-                  open={openField === "country"}
-                  onOpenChange={(open) => handleCascadeOpen("country", open)}
-                  onValueChange={(value) =>
-                    handleCountryChange(value as Country)
-                  }
-                  options={COUNTRIES}
-                  placeholder="Select a country"
-                  searchPlaceholder="Search countries..."
-                  disabled={loading}
-                  className={cn(
-                    CONTROL_CLASS,
-                    "pl-10",
-                    errors.country && ERROR_CONTROL_CLASS,
-                  )}
-                />
-              </Field>
+            <div className="@container">
+              <div className="px-5 pt-4 pb-3 max-sm:px-4">
+                <h3
+                  id="lot-steps-title"
+                  className="text-[15px] font-semibold text-slate-900"
+                >
+                  Lot details
+                </h3>
+                <p className="mt-0.5 text-[13px] text-slate-500">
+                  Fill in steps 1–4 to list your lot. Photos and details are
+                  optional, but help buyers decide.
+                </p>
 
-              <Field
-                label="Port of loading"
-                icon={Anchor}
-                required
-                error={errors.portOfLoading}
-              >
-                <SearchableSelect
-                  value={formData.portOfLoading}
-                  open={openField === "portOfLoading"}
-                  onOpenChange={(open) =>
-                    handleCascadeOpen("portOfLoading", open)
-                  }
-                  onValueChange={handlePortChange}
-                  options={
-                    formData.country ? COUNTRY_PORTS[formData.country] : []
-                  }
-                  placeholder={
-                    formData.country
-                      ? "Select a port"
-                      : "Select a country first"
-                  }
-                  searchPlaceholder="Search ports..."
-                  disabled={loading || !formData.country}
-                  className={cn(
-                    CONTROL_CLASS,
-                    "pl-10",
-                    errors.portOfLoading && ERROR_CONTROL_CLASS,
-                  )}
+                <StepProgress
+                  steps={STEPS}
+                  states={stepStates}
+                  todoText={todoText}
+                  openKey={openStep}
+                  onOpen={openStepAt}
                 />
-              </Field>
+              </div>
 
-              <Field
-                label="Product"
-                icon={Boxes}
-                required
-                error={errors.productCategory}
-              >
-                <SearchableSelect
-                  value={formData.productCategory}
-                  open={openField === "productCategory"}
-                  onOpenChange={(open) =>
-                    handleCascadeOpen("productCategory", open)
-                  }
-                  onValueChange={(value) =>
-                    handleProductCategoryChange(value as ProductCategory)
-                  }
-                  options={PRODUCT_CATEGORIES}
-                  placeholder="Select a product"
-                  searchPlaceholder="Search products..."
-                  disabled={loading}
-                  className={cn(
-                    CONTROL_CLASS,
-                    "pl-10",
-                    errors.productCategory && ERROR_CONTROL_CLASS,
-                  )}
-                />
-              </Field>
-
-              <Field
-                label="Sub-product"
-                icon={Layers}
-                required
-                error={errors.product}
-              >
-                <SearchableSelect
-                  value={formData.product}
-                  open={openField === "product"}
-                  onOpenChange={(open) => handleCascadeOpen("product", open)}
-                  onValueChange={handleProductChange}
-                  options={
-                    formData.productCategory
-                      ? PRODUCT_CATALOG[formData.productCategory]
-                      : []
-                  }
-                  placeholder={
-                    formData.productCategory
-                      ? "Select a sub-product"
-                      : "Select a product first"
-                  }
-                  searchPlaceholder="Search sub-products..."
-                  disabled={loading || !formData.productCategory}
-                  className={cn(
-                    CONTROL_CLASS,
-                    "pl-10",
-                    errors.product && ERROR_CONTROL_CLASS,
-                  )}
-                />
-              </Field>
-
-              <Field
-                label="Material"
-                icon={Gem}
-                required={materialOptions.length > 0}
-                error={errors.material}
-              >
-                <SearchableSelect
-                  value={formData.material}
-                  open={openField === "material"}
-                  onOpenChange={(open) => handleCascadeOpen("material", open)}
-                  onValueChange={handleMaterialChange}
-                  options={materialOptions}
-                  placeholder={
-                    !formData.product
-                      ? "Select a sub-product first"
-                      : materialOptions.length === 0
-                        ? "No materials listed for this sub-product"
-                        : `Select a material (${materialOptions.length})`
-                  }
-                  searchPlaceholder="Search materials..."
-                  disabled={loading || materialOptions.length === 0}
-                  className={cn(
-                    CONTROL_CLASS,
-                    "pl-10",
-                    errors.material && ERROR_CONTROL_CLASS,
-                  )}
-                />
-              </Field>
-
-              <Field
-                label="Finish"
-                icon={Paintbrush}
-                required={finishEnabled}
-                error={errors.finish}
-              >
-                <SearchableSelect
-                  value={formData.finish}
-                  open={openField === "finish"}
-                  onOpenChange={(open) => handleCascadeOpen("finish", open)}
-                  onValueChange={(value) => handleFinishChange(value as Finish)}
-                  options={finishEnabled ? FINISHES : []}
-                  placeholder={
-                    !formData.productCategory
-                      ? "Select a product first"
-                      : finishEnabled
-                        ? "Select a finish"
-                        : "Not applicable for sinks"
-                  }
-                  searchPlaceholder="Search finishes..."
-                  disabled={loading || !finishEnabled}
-                  className={cn(
-                    CONTROL_CLASS,
-                    "pl-10",
-                    errors.finish && ERROR_CONTROL_CLASS,
-                  )}
-                />
-              </Field>
+              <ol className="divide-y divide-slate-200 border-t border-slate-200">
+                {STEPS.map((meta, index) => (
+                  <li key={meta.key} id={meta.id} className="scroll-mt-6">
+                    <StepCard
+                      meta={meta}
+                      number={index + 1}
+                      state={stepStates[meta.key]}
+                      open={openStep === meta.key}
+                      onToggle={() => toggleStep(meta.key)}
+                      summary={summaries[meta.key]}
+                      todoText={
+                        meta.key === "details"
+                          ? `Preset: ${summaries.details}`
+                          : todoText[meta.key]
+                      }
+                      thumb={thumbs[meta.key]}
+                      hasError={stepHasError(meta.id)}
+                      onContinue={() => handleContinue(meta.key)}
+                      continueLabel={continueLabel(meta.key)}
+                      onSkip={meta.optional ? handleSkipDetails : undefined}
+                    >
+                      {stepBodies[meta.key]}
+                    </StepCard>
+                  </li>
+                ))}
+              </ol>
             </div>
-          </Panel>
-
-          <div className="grid gap-6 @3xl:grid-cols-2">
-            <Panel
-              id="upload-lot"
-              step={2}
-              icon={Package}
-              accent="amber"
-              title="Thickness & lot size"
-              description="How the slabs are bundled for shipping."
-              complete={lotDone}
-            >
-              <div className="space-y-4">
-                <Field label="Thickness" icon={Rows3} required>
-                  <Select
-                    value={formData.thickness}
-                    onValueChange={ignoreEmpty(handleThicknessChange)}
-                    disabled={loading}
-                  >
-                    <SelectTrigger
-                      className={cn(
-                        CONTROL_CLASS,
-                        "pl-10 data-[size=default]:h-10",
-                      )}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent
-                      position="popper"
-                      className={SELECT_CONTENT_CLASS}
-                    >
-                      {THICKNESS_OPTIONS.map((option) => (
-                        <SelectItem
-                          key={option.value}
-                          value={option.value}
-                          className={SELECT_ITEM_CLASS}
-                        >
-                          <span className="font-medium">{option.value}</span>
-                          <span className="text-slate-400">·</span>
-                          <span className="text-slate-500">{option.hint}</span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                <Field
-                  label="Slabs per lot"
-                  icon={Package}
-                  required
-                  error={errors.slabsPerLot}
-                >
-                  <Select
-                    value={formData.slabsPerLot}
-                    onValueChange={ignoreEmpty(handleSlabsPerLotChange)}
-                    open={slabsOpen}
-                    onOpenChange={setSlabsOpen}
-                    disabled={loading}
-                  >
-                    <SelectTrigger
-                      className={cn(
-                        CONTROL_CLASS,
-                        "pl-10 data-[size=default]:h-10",
-                        errors.slabsPerLot && ERROR_CONTROL_CLASS,
-                      )}
-                    >
-                      <SelectValue
-                        placeholder={`Select ${slabsMin}–${slabsMax} slabs`}
-                      />
-                    </SelectTrigger>
-                    <SelectContent
-                      position="popper"
-                      className={SELECT_CONTENT_CLASS}
-                      onCloseAutoFocus={(event) => {
-                        if (focusLengthNext.current) {
-                          focusLengthNext.current = false;
-                          event.preventDefault();
-                          document.getElementById("lengthMin")?.focus();
-                        }
-                      }}
-                    >
-                      {slabCountOptions.map((count) => (
-                        <SelectItem
-                          key={count}
-                          value={count}
-                          className={SELECT_ITEM_CLASS}
-                        >
-                          {count} slabs
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-
-                <div className="flex items-center gap-2.5 rounded-2xl bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-800 ring-1 ring-amber-200/70">
-                  <Info className="size-4 shrink-0" />
-                  Every container holds 7 lots.
-                </div>
-              </div>
-            </Panel>
-
-            <Panel
-              id="upload-size"
-              step={3}
-              icon={Ruler}
-              accent="sky"
-              title="Slab dimensions"
-              description="Slabs in a lot vary in size. Enter the range in inches."
-              complete={sizeDone}
-            >
-              <div className="grid gap-5 @3xl:grid-cols-2">
-                <Field
-                  label="Length"
-                  required
-                  error={errors.lengthMin ?? errors.lengthMax}
-                  hint="Between 100 and 140 inches."
-                >
-                  <div className="flex items-center gap-2">
-                    <UnitInput
-                      id="lengthMin"
-                      prefix="Min"
-                      suffix="in"
-                      placeholder="100"
-                      value={formData.lengthMin}
-                      onChange={(value) => handleChange("lengthMin", value)}
-                      onBlur={() => validateField("lengthMin")}
-                      disabled={loading}
-                      invalid={!!errors.lengthMin}
-                    />
-                    <span className="text-slate-300">–</span>
-                    <UnitInput
-                      id="lengthMax"
-                      prefix="Max"
-                      suffix="in"
-                      placeholder="140"
-                      value={formData.lengthMax}
-                      onChange={(value) => handleChange("lengthMax", value)}
-                      onBlur={() => validateField("lengthMax")}
-                      disabled={loading}
-                      invalid={!!errors.lengthMax}
-                    />
-                  </div>
-                </Field>
-
-                <Field
-                  label="Width"
-                  required
-                  error={errors.widthMin ?? errors.widthMax}
-                  hint="Between 57 and 85 inches."
-                >
-                  <div className="flex items-center gap-2">
-                    <UnitInput
-                      id="widthMin"
-                      prefix="Min"
-                      suffix="in"
-                      placeholder="57"
-                      value={formData.widthMin}
-                      onChange={(value) => handleChange("widthMin", value)}
-                      onBlur={() => validateField("widthMin")}
-                      disabled={loading}
-                      invalid={!!errors.widthMin}
-                    />
-                    <span className="text-slate-300">–</span>
-                    <UnitInput
-                      id="widthMax"
-                      prefix="Max"
-                      suffix="in"
-                      placeholder="85"
-                      value={formData.widthMax}
-                      onChange={(value) => handleChange("widthMax", value)}
-                      onBlur={() => validateField("widthMax")}
-                      disabled={loading}
-                      invalid={!!errors.widthMax}
-                    />
-                  </div>
-                </Field>
-              </div>
-
-              <div
-                className={cn(
-                  "mt-5 flex items-center gap-3 rounded-2xl px-4 py-3 ring-1 transition-colors",
-                  areaLabel
-                    ? "bg-gradient-to-r from-sky-50 via-teal-50 to-emerald-50 ring-teal-200/70"
-                    : "bg-slate-50/80 ring-slate-200/70",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex size-9 shrink-0 items-center justify-center rounded-xl",
-                    areaLabel
-                      ? "bg-gradient-to-br from-teal-500 to-emerald-500 text-white shadow-md shadow-teal-500/30"
-                      : "bg-white text-slate-400 ring-1 ring-slate-200",
-                  )}
-                >
-                  <Sparkles className="size-4" />
-                </span>
-                <div className="min-w-0 text-sm">
-                  {areaLabel ? (
-                    <p className="text-slate-700">
-                      Approx.{" "}
-                      <strong className="font-semibold text-slate-900">
-                        {areaLabel}
-                      </strong>{" "}
-                      per slab
-                    </p>
-                  ) : (
-                    <p className="text-slate-500">
-                      Enter length and width to see the area per slab.
-                    </p>
-                  )}
-                  <p className="text-xs text-slate-400">
-                    Worked out for you: (length × width) ÷ 144
-                  </p>
-                </div>
-              </div>
-            </Panel>
-          </div>
-
-          <Panel
-            id="upload-price"
-            step={4}
-            icon={Tag}
-            accent="rose"
-            title="Price & photos"
-            description="Set your price and show buyers the actual slabs."
-            complete={priceDone}
-          >
-            <div className="grid gap-6 @3xl:grid-cols-[260px_minmax(0,1fr)]">
-              <Field
-                label="Unit price"
-                required
-                error={errors.unitPrice}
-                htmlFor="unitPrice"
-              >
-                <UnitInput
-                  id="unitPrice"
-                  prefix="$"
-                  placeholder="0.00"
-                  value={formData.unitPrice}
-                  onChange={(value) => handleChange("unitPrice", value)}
-                  onBlur={() => validateField("unitPrice")}
-                  disabled={loading}
-                  invalid={!!errors.unitPrice}
-                  large
-                />
-              </Field>
-
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <Label className="text-[13px] font-medium text-slate-700">
-                    Photos
-                    <span className="font-normal text-slate-400">
-                      (optional)
-                    </span>
-                  </Label>
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
-                    {images.length} / {MAX_IMAGES}
-                  </span>
-                </div>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  className="hidden"
-                  onChange={(event) => handleAddImages(event.target.files)}
-                  disabled={loading}
-                />
-
-                {images.length === 0 && (
-                  <div
-                    onDragOver={handleDragOver}
-                    onDragLeave={() => setDragging(false)}
-                    onDrop={handleDrop}
-                    className={cn(
-                      "flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-gradient-to-br from-slate-50 to-rose-50/40 px-6 py-7 text-center transition-colors",
-                      dragging && "border-primary from-teal-50 to-emerald-50",
-                    )}
-                  >
-                    <span className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-400 to-pink-500 text-white shadow-lg shadow-rose-500/30">
-                      <CloudUpload className="size-5" />
-                    </span>
-                    <p className="mt-3 text-sm text-slate-600">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={loading}
-                        className="font-semibold text-primary hover:underline"
-                      >
-                        Click to upload
-                      </button>{" "}
-                      or drag and drop
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      JPEG, PNG or WebP · up to {MAX_IMAGE_SIZE_MB}MB each
-                    </p>
-                  </div>
-                )}
-
-                {imagePreviews.length > 0 && (
-                  <>
-                    <div className="grid grid-cols-2 gap-3 @lg:grid-cols-3 @xl:grid-cols-4">
-                      {imagePreviews.map((src, index) => (
-                        <div
-                          key={src}
-                          className={cn(
-                            "group relative aspect-[4/3] overflow-hidden rounded-2xl bg-slate-100 ring-1 ring-slate-200",
-                            index === 0 && "ring-2 ring-primary",
-                          )}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setViewerIndex(index)}
-                            aria-label={`View photo ${index + 1}`}
-                            className="block size-full cursor-zoom-in"
-                          >
-                            <img
-                              src={src}
-                              alt={`Slab photo ${index + 1}`}
-                              className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            />
-                          </button>
-
-                          {index === 0 ? (
-                            <span className="pointer-events-none absolute top-2 left-2 flex items-center gap-1 rounded-lg bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm">
-                              <Star className="size-3 fill-current" />
-                              Cover
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleMakeCover(index)}
-                              disabled={loading}
-                              className="absolute top-2 left-2 flex items-center gap-1 rounded-lg bg-white/90 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 shadow-sm transition-opacity hover:bg-white sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
-                            >
-                              <Star className="size-3" />
-                              Make cover
-                            </button>
-                          )}
-
-                          <div className="absolute top-2 right-2 flex gap-1 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
-                            <button
-                              type="button"
-                              onClick={() => setViewerIndex(index)}
-                              aria-label={`Open photo ${index + 1} full size`}
-                              className="flex size-7 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm hover:bg-white"
-                            >
-                              <Maximize2 className="size-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveImage(index)}
-                              disabled={loading}
-                              aria-label={`Remove photo ${index + 1}`}
-                              className="flex size-7 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm hover:bg-white hover:text-rose-600"
-                            >
-                              <X className="size-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-
-                      {images.length < MAX_IMAGES && (
-                        <div
-                          onDragOver={handleDragOver}
-                          onDragLeave={() => setDragging(false)}
-                          onDrop={handleDrop}
-                          className={cn(
-                            "aspect-[4/3] rounded-2xl border-2 border-dashed border-slate-200 transition-colors",
-                            dragging && "border-primary bg-primary/5",
-                          )}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => fileInputRef.current?.click()}
-                            disabled={loading}
-                            className="flex size-full flex-col items-center justify-center gap-1 text-slate-400 transition-colors hover:text-primary"
-                          >
-                            <ImagePlus className="size-5" />
-                            <span className="text-xs font-medium">
-                              Add more
-                            </span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    <p className="text-xs text-slate-500">
-                      Click a photo to see it full size. The cover photo is what
-                      buyers see first.
-                    </p>
-                  </>
-                )}
-              </div>
-            </div>
-          </Panel>
-
-          <MoreDetails
-            open={detailsOpen}
-            onToggle={() => setDetailsOpen((open) => !open)}
-            summary={`${formData.colorCategory} · ${formData.veinPattern} vein`}
-          >
-            <div className="space-y-4">
-              <Field
-                label="Color category"
-                required
-                error={errors.colorCategory}
-              >
-                <Select
-                  value={formData.colorCategory}
-                  onValueChange={ignoreEmpty<SlabFormData["colorCategory"]>(
-                    (value) => handleChange("colorCategory", value),
-                  )}
-                  disabled={loading}
-                >
-                  <SelectTrigger
-                    className={cn(
-                      CONTROL_CLASS,
-                      "pl-3.5 data-[size=default]:h-10",
-                    )}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent
-                    position="popper"
-                    className={SELECT_CONTENT_CLASS}
-                  >
-                    {COLOR_OPTIONS.map((color) => (
-                      <SelectItem
-                        key={color.value}
-                        value={color.value}
-                        className={SELECT_ITEM_CLASS}
-                      >
-                        <span
-                          className={cn(
-                            "size-4 shrink-0 rounded-full",
-                            color.swatch,
-                          )}
-                        />
-                        {color.value}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <Field label="Vein pattern" required error={errors.veinPattern}>
-                <Select
-                  value={formData.veinPattern}
-                  onValueChange={ignoreEmpty<SlabFormData["veinPattern"]>(
-                    (value) => handleChange("veinPattern", value),
-                  )}
-                  disabled={loading}
-                >
-                  <SelectTrigger
-                    className={cn(
-                      CONTROL_CLASS,
-                      "pl-3.5 data-[size=default]:h-10",
-                    )}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent
-                    position="popper"
-                    className={SELECT_CONTENT_CLASS}
-                  >
-                    {VEIN_OPTIONS.map((vein) => (
-                      <SelectItem
-                        key={vein}
-                        value={vein}
-                        className={SELECT_ITEM_CLASS}
-                      >
-                        <VeinIllustration pattern={vein} />
-                        {vein}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <StoneSwatch
-                color={formData.colorCategory}
-                vein={formData.veinPattern}
-              />
-            </div>
-          </MoreDetails>
+          </section>
         </div>
 
         <aside className="xl:sticky xl:top-6">
@@ -1876,75 +2397,48 @@ export default function UploadSlabsPage() {
 }
 
 interface UploadHeroProps {
-  steps: { id: string; label: string; done: boolean }[];
+  /** The vendor's lots at a glance. */
+  inventory: ReactNode;
   progress: number;
   doneCount: number;
   total: number;
 }
 
-/** Dark aurora banner with step links and a progress ring. */
-function UploadHero({ steps, progress, doneCount, total }: UploadHeroProps) {
+/** Dark aurora banner with the vendor's inventory and a progress ring. */
+function UploadHero({
+  inventory,
+  progress,
+  doneCount,
+  total,
+}: UploadHeroProps) {
   const radius = 44;
   const circumference = 2 * Math.PI * radius;
 
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-[#052a2e] px-6 py-7 text-white shadow-[0_30px_80px_-40px_rgba(5,42,46,0.9)] sm:px-8">
+    <section className="relative overflow-hidden rounded-2xl bg-[#052a2e] px-5 py-4 text-white shadow-[0_20px_50px_-36px_rgba(5,42,46,0.9)] sm:px-6">
       <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-28 -left-20 size-80 rounded-full bg-teal-400/30 blur-3xl" />
-        <div className="absolute top-0 right-1/3 size-64 rounded-full bg-cyan-400/20 blur-3xl" />
-        <div className="absolute -right-16 -bottom-36 size-96 rounded-full bg-emerald-300/25 blur-3xl" />
-        <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.14)_1px,transparent_1px)] [mask-image:linear-gradient(to_bottom,black,transparent)] [background-size:18px_18px]" />
+        <div className="absolute -top-24 -left-16 size-64 rounded-full bg-teal-400/25 blur-3xl" />
+        <div className="absolute top-0 right-1/3 size-48 rounded-full bg-cyan-400/15 blur-3xl" />
+        <div className="absolute -right-12 -bottom-28 size-72 rounded-full bg-emerald-300/20 blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.12)_1px,transparent_1px)] [mask-image:linear-gradient(to_bottom,black,transparent)] [background-size:18px_18px]" />
       </div>
 
-      <div className="relative flex flex-wrap items-center justify-between gap-6">
-        <div className="max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-teal-100 ring-1 ring-white/15 backdrop-blur">
-            <Sparkles className="size-3.5" />
-            New listing
-          </span>
-
-          <h2 className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            Upload a slab lot
-          </h2>
-          <p className="mt-1.5 text-sm text-white/70">
-            List a new lot of slab inventory for buyers to discover. The preview
-            updates as you fill in each step.
-          </p>
-
-          <nav aria-label="Form steps" className="mt-5 flex flex-wrap gap-2">
-            {steps.map((step, index) => (
-              <a
-                key={step.id}
-                href={`#${step.id}`}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-xs font-medium ring-1 backdrop-blur transition-colors",
-                  step.done
-                    ? "bg-emerald-400/15 text-emerald-100 ring-emerald-300/30 hover:bg-emerald-400/25"
-                    : "bg-white/5 text-white/75 ring-white/15 hover:bg-white/10",
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex size-5 items-center justify-center rounded-full text-[10px] font-bold",
-                    step.done
-                      ? "bg-emerald-300 text-[#052a2e]"
-                      : "bg-white/15 text-white",
-                  )}
-                >
-                  {step.done ? (
-                    <Check className="size-3" strokeWidth={3} />
-                  ) : (
-                    index + 1
-                  )}
-                </span>
-                {step.label}
-              </a>
-            ))}
-          </nav>
+      {/* Phones: small ring beside the title. Wider: progress on the right. */}
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 sm:gap-x-6">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h2 className="text-xl font-bold tracking-tight">
+              Upload a slab lot
+            </h2>
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-teal-100 ring-1 ring-white/15">
+              <Sparkles className="size-3" />
+              New listing
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-4 rounded-2xl bg-white/5 p-4 pr-6 ring-1 ring-white/10 backdrop-blur-md">
-          <div className="relative size-24">
+        <div className="col-start-2 row-start-1 flex items-center gap-3 self-start rounded-xl bg-white/5 p-1.5 ring-1 ring-white/10 backdrop-blur-md sm:row-span-2 sm:self-center sm:py-2 sm:pr-4 sm:pl-2">
+          <div className="relative size-12">
             <svg viewBox="0 0 100 100" className="size-full -rotate-90">
               <defs>
                 <linearGradient
@@ -1964,7 +2458,7 @@ function UploadHero({ steps, progress, doneCount, total }: UploadHeroProps) {
                 r={radius}
                 fill="none"
                 stroke="rgba(255,255,255,0.12)"
-                strokeWidth="8"
+                strokeWidth="10"
               />
               <circle
                 cx="50"
@@ -1972,19 +2466,21 @@ function UploadHero({ steps, progress, doneCount, total }: UploadHeroProps) {
                 r={radius}
                 fill="none"
                 stroke="url(#upload-progress)"
-                strokeWidth="8"
+                strokeWidth="10"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
                 strokeDashoffset={circumference * (1 - progress / 100)}
                 className="transition-[stroke-dashoffset] duration-700"
               />
             </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-xl font-bold">{progress}%</span>
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="text-xs font-bold tabular-nums">
+                {progress}%
+              </span>
             </div>
           </div>
-          <div>
-            <p className="text-sm font-semibold">
+          <div className="max-sm:sr-only">
+            <p className="text-[13px] font-semibold">
               {progress === 100 ? "Ready to upload" : "Getting there"}
             </p>
             <p className="text-xs text-white/60">
@@ -1992,142 +2488,19 @@ function UploadHero({ steps, progress, doneCount, total }: UploadHeroProps) {
             </p>
           </div>
         </div>
-      </div>
-    </section>
-  );
-}
 
-interface PanelProps {
-  id: string;
-  step: number;
-  icon: LucideIcon;
-  accent: Accent;
-  title: string;
-  description: string;
-  /** Shows a "Done" tag once the step's required fields are filled. */
-  complete?: boolean;
-  children: ReactNode;
-}
-
-/** Frosted-glass step card with a colored badge and header glow. */
-function Panel({
-  id,
-  step,
-  icon: Icon,
-  accent,
-  title,
-  description,
-  complete,
-  children,
-}: PanelProps) {
-  const styles = ACCENTS[accent];
-
-  return (
-    <section
-      id={id}
-      className="scroll-mt-6 rounded-3xl bg-gradient-to-br from-white via-white/70 to-white/40 p-px shadow-[0_24px_60px_-36px_rgba(6,47,51,0.4)]"
-    >
-      <div className="@container relative h-full overflow-hidden rounded-[calc(1.5rem-1px)] bg-white/75 p-5 backdrop-blur-xl max-sm:p-4">
-        <div
-          aria-hidden
-          className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b to-transparent",
-            styles.glow,
-          )}
-        />
-
-        <div className="relative mb-5 flex items-start gap-3">
-          <span
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-lg",
-              styles.badge,
-            )}
-          >
-            <Icon className="size-5" />
-          </span>
-
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-              Step {step}
-            </p>
-            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
-            <p className="mt-0.5 text-sm text-slate-500">{description}</p>
-          </div>
-
-          {complete && (
-            <span className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 ring-1 ring-emerald-500/20">
-              <Check className="size-3.5" />
-              Done
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <p className="mt-0.5 text-[13px] text-white/70">
+            List a new lot of slab inventory for buyers to discover.
+            {/* On phones the preview sits at the end of the page. */}
+            <span className="max-sm:hidden">
+              {" "}
+              The preview updates as you fill in each step.
             </span>
-          )}
+          </p>
+
+          {inventory}
         </div>
-
-        <div className="relative">{children}</div>
-      </div>
-    </section>
-  );
-}
-
-interface MoreDetailsProps {
-  open: boolean;
-  onToggle: () => void;
-  /** Current values, shown while collapsed. */
-  summary: string;
-  children: ReactNode;
-}
-
-/** Collapsed card for fields that already have a preset value. */
-function MoreDetails({ open, onToggle, summary, children }: MoreDetailsProps) {
-  return (
-    <section
-      id="upload-more"
-      className="scroll-mt-6 rounded-3xl bg-gradient-to-br from-white via-white/70 to-white/40 p-px shadow-[0_24px_60px_-36px_rgba(6,47,51,0.4)]"
-    >
-      <div className="@container relative rounded-[calc(1.5rem-1px)] bg-white/75 backdrop-blur-xl">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="upload-more-body"
-          onClick={onToggle}
-          className="flex w-full items-center gap-3 rounded-[inherit] p-5 text-left transition-colors hover:bg-white/50 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none max-sm:p-4"
-        >
-          <span
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-lg",
-              ACCENTS.violet.badge,
-            )}
-          >
-            <SlidersHorizontal className="size-5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-              Optional
-            </span>
-            <span className="block text-base font-semibold text-slate-900">
-              More details
-            </span>
-            <span className="mt-0.5 block text-sm text-slate-500">
-              Colour and vein are set to{" "}
-              <strong className="font-medium text-slate-700">{summary}</strong>.
-              {open ? "" : " Open to change them."}
-            </span>
-          </span>
-          <ChevronDown
-            className={cn(
-              "size-5 shrink-0 text-slate-400 transition-transform duration-200",
-              open && "rotate-180",
-            )}
-          />
-        </button>
-
-        {open && (
-          <div
-            id="upload-more-body"
-            className="px-5 pb-5 duration-200 animate-in fade-in-0 slide-in-from-top-1 max-sm:px-4 max-sm:pb-4"
-          >
-            {children}
-          </div>
-        )}
       </div>
     </section>
   );
@@ -2139,7 +2512,7 @@ interface FieldProps {
   icon?: LucideIcon;
   required?: boolean;
   error?: string;
-  hint?: string;
+  hint?: ReactNode;
   htmlFor?: string;
   children: ReactNode;
 }
@@ -2157,7 +2530,7 @@ function Field({
     <div className="flex flex-col gap-1.5">
       <Label
         htmlFor={htmlFor}
-        className="gap-1 text-[13px] font-medium text-slate-700"
+        className="gap-1 text-[13px] font-medium text-slate-800"
       >
         {label}
         {required && <span className="text-rose-500">*</span>}
@@ -2218,8 +2591,8 @@ function UnitInput({
       {prefix && (
         <span
           className={cn(
-            "pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-medium text-slate-400",
-            large ? "text-base" : "text-xs",
+            "pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-medium text-slate-500",
+            large ? "text-[15px]" : "text-xs",
           )}
         >
           {prefix}
@@ -2239,15 +2612,15 @@ function UnitInput({
         className={cn(
           CONTROL_CLASS,
           "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
-          prefix ? (prefix.length > 1 ? "pl-11" : "pl-7") : "pl-3.5",
-          suffix && "pr-9",
-          large && "h-11 text-base font-semibold md:text-base",
+          prefix ? (prefix.length > 1 ? "pl-10" : "pl-6") : "pl-3",
+          suffix && "pr-8",
+          large && "h-10 font-semibold md:text-[15px]",
           invalid && ERROR_CONTROL_CLASS,
         )}
       />
 
       {suffix && (
-        <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-xs text-slate-400">
+        <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-slate-500">
           {suffix}
         </span>
       )}
@@ -2492,7 +2865,7 @@ function StoneSwatch({
   return (
     <div
       className={cn(
-        "relative h-14 overflow-hidden rounded-xl bg-gradient-to-br ring-1 ring-slate-200/80 transition-colors duration-500",
+        "relative h-11 overflow-hidden rounded-lg bg-gradient-to-br ring-1 ring-slate-200/80 transition-colors duration-500",
         tile,
       )}
     >
@@ -2538,7 +2911,7 @@ function StoneSwatch({
 
       <span
         className={cn(
-          "absolute bottom-2.5 left-3 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur",
+          "absolute top-1/2 left-2.5 -translate-y-1/2 rounded-md px-2 py-0.5 text-[11px] font-medium backdrop-blur",
           dark ? "bg-white/15 text-white" : "bg-white/70 text-slate-700",
         )}
       >
@@ -2548,13 +2921,23 @@ function StoneSwatch({
   );
 }
 
-/** Small stone tile with long or short veins, for the vein dropdown. */
-function VeinIllustration({ pattern }: { pattern: "Long" | "Short" }) {
+/** Small stone tile with long or short veins, for the vein choice. */
+function VeinIllustration({
+  pattern,
+  className,
+}: {
+  pattern: "Long" | "Short";
+  className?: string;
+}) {
   return (
     <svg
       aria-hidden
       viewBox="0 0 40 24"
-      className="h-5 w-8 shrink-0 rounded-md bg-gradient-to-br from-stone-100 to-stone-200 ring-1 ring-stone-300"
+      preserveAspectRatio="xMidYMid slice"
+      className={cn(
+        "h-5 w-8 shrink-0 rounded-md bg-gradient-to-br from-stone-100 to-stone-200 ring-1 ring-stone-300",
+        className,
+      )}
     >
       {pattern === "Long" ? (
         <g fill="none" stroke="#78716c" strokeLinecap="round">
