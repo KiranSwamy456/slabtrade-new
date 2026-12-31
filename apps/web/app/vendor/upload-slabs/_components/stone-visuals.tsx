@@ -1,8 +1,5 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element -- slab photos come from the API host, which next/image isn't set up for */
-
-import { useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@/lib/utils";
@@ -23,32 +20,6 @@ export function StonePlaceholder({ className }: { className?: string }) {
         <path d="M-4 16 C 12 8, 26 20, 52 4" strokeWidth="0.6" />
       </g>
     </svg>
-  );
-}
-
-/** A real slab photo when there is one, otherwise the stone placeholder. */
-export function MaterialThumb({
-  src,
-  className,
-}: {
-  src?: string;
-  className?: string;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  if (!src || failed) {
-    return <StonePlaceholder className={className} />;
-  }
-
-  return (
-    <img
-      src={src}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailed(true)}
-      className={cn("bg-stone-100 object-cover", className)}
-    />
   );
 }
 

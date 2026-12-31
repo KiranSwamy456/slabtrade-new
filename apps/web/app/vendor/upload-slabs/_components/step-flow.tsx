@@ -152,8 +152,6 @@ interface StepCardProps {
   summary?: string;
   /** Status while there is nothing to summarise, e.g. "2 of 6 filled". */
   todoText: string;
-  /** Small picture of the chosen values, shown while closed and done. */
-  thumb?: ReactNode;
   /** Set when a required detail in this step is missing or wrong. */
   hasError?: boolean;
   onContinue: () => void;
@@ -172,7 +170,6 @@ export function StepCard({
   onToggle,
   summary,
   todoText,
-  thumb,
   hasError,
   onContinue,
   continueLabel = "Continue",
@@ -214,37 +211,23 @@ export function StepCard({
           "outline-hidden focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary",
         )}
       >
-        <span className="relative shrink-0">
-          {!open && done && thumb ? (
-            <>
-              <span className="flex size-8 overflow-hidden rounded-md ring-1 ring-black/10">
-                {thumb}
-              </span>
-              <span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-primary text-white ring-2 ring-white">
-                <DrawnCheck className="size-2.5" />
-              </span>
-            </>
+        {/* Number while open or to do; a tick once done. */}
+        <span
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-200",
+            open || done
+              ? "bg-primary text-white"
+              : skipped
+                ? "border border-dashed border-slate-400 text-slate-500"
+                : "bg-white text-slate-600 ring-1 ring-slate-300",
+          )}
+        >
+          {!open && done ? (
+            <DrawnCheck className="size-3.5" />
+          ) : !open && skipped ? (
+            <SkipForward className="size-3" />
           ) : (
-            <span
-              className={cn(
-                "flex size-7 items-center justify-center rounded-full text-xs font-semibold transition-colors duration-200",
-                open
-                  ? "bg-primary text-white"
-                  : done
-                    ? "bg-primary text-white"
-                    : skipped
-                      ? "border border-dashed border-slate-400 text-slate-500"
-                      : "bg-white text-slate-600 ring-1 ring-slate-300",
-              )}
-            >
-              {!open && done ? (
-                <DrawnCheck className="size-3.5" />
-              ) : !open && skipped ? (
-                <SkipForward className="size-3" />
-              ) : (
-                number
-              )}
-            </span>
+            number
           )}
         </span>
 

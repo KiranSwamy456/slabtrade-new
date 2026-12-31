@@ -49,11 +49,7 @@ import {
   hasFinish,
   type Finish,
 } from "@/lib/catalog/slab-catalog";
-import {
-  getSlabImageUrl,
-  slabService,
-  type SlabListing,
-} from "@/services/slab.service";
+import { slabService, type SlabListing } from "@/services/slab.service";
 import { authStorage } from "@/lib/auth/auth-storage";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
@@ -73,7 +69,6 @@ import {
 } from "./_components/step-flow";
 import {
   FinishVisual,
-  MaterialThumb,
   ProductVisual,
   SizeDiagram,
   ThicknessEdge,
@@ -641,10 +636,6 @@ export default function UploadSlabsPage() {
   // went through that step or skipped it.
   const [detailsState, setDetailsState] = useState<StepState>("todo");
   const reduceMotion = useReducedMotion();
-  // Covers of the vendor's own earlier listings, by material name.
-  const [materialPhotos, setMaterialPhotos] = useState<Record<string, string>>(
-    {},
-  );
   // The vendor's own listings, for the top card. Null while loading.
   const [myListings, setMyListings] = useState<SlabListing[] | null>(null);
   const [listingsFailed, setListingsFailed] = useState(false);
@@ -875,8 +866,7 @@ export default function UploadSlabsPage() {
     draftReady.current = true;
   }, []);
 
-  // The vendor's own listings: counts for the top card, and real photos
-  // for the material tiles.
+  // The vendor's own listings, for the counts in the top card.
   useEffect(() => {
     const accessToken = authStorage.getAccessToken();
 
@@ -889,25 +879,12 @@ export default function UploadSlabsPage() {
     slabService
       .getMySlabListings(accessToken)
       .then((response) => {
-        if (cancelled) {
-          return;
+        if (!cancelled) {
+          setMyListings(response.data);
         }
-
-        const photos: Record<string, string> = {};
-
-        for (const listing of response.data) {
-          const cover = listing.images[0];
-
-          if (cover && !photos[listing.materialName]) {
-            photos[listing.materialName] = getSlabImageUrl(cover);
-          }
-        }
-
-        setMaterialPhotos(photos);
-        setMyListings(response.data);
       })
       .catch(() => {
-        // The tiles keep the stone placeholder; the top card offers a retry.
+        // The top card offers a retry.
         if (!cancelled) {
           setListingsFailed(true);
         }
@@ -1393,43 +1370,6 @@ export default function UploadSlabsPage() {
     details: `${formData.colorCategory} · ${formData.veinPattern} vein`,
   };
 
-  const colorTile =
-    COLOR_OPTIONS.find((option) => option.value === formData.colorCategory)
-      ?.tile ?? "";
-
-  // Small pictures for steps that are done, shown in their one-line summary.
-  const thumbs: Partial<Record<StepKey, ReactNode>> = {
-    material: (
-      <MaterialThumb
-        key={formData.material}
-        src={materialPhotos[formData.material]}
-        className="size-full"
-      />
-    ),
-    lot: (
-      // Wider than the box, so the edge shows up large; the overflow is cut off.
-      <span className="flex size-full items-center justify-center overflow-hidden bg-slate-50">
-        <span className="w-16 shrink-0">
-          <ThicknessEdge thickness={formData.thickness} />
-        </span>
-      </span>
-    ),
-    size: (
-      <span className="flex size-full items-center bg-slate-50 p-1">
-        <SizeDiagram
-          lengthMin={toNumber(formData.lengthMin)}
-          lengthMax={toNumber(formData.lengthMax)}
-          widthMin={toNumber(formData.widthMin)}
-          widthMax={toNumber(formData.widthMax)}
-        />
-      </span>
-    ),
-    price: imagePreviews[0] ? (
-      <img src={imagePreviews[0]} alt="" className="size-full object-cover" />
-    ) : undefined,
-    details: <span className={cn("size-full bg-gradient-to-br", colorTile)} />,
-  };
-
   const stepHasError = (stepId: string) =>
     FIELD_ORDER.some(
       (field) => errors[field] && FIELD_SECTION[field] === stepId,
@@ -1653,15 +1593,6 @@ export default function UploadSlabsPage() {
           label="Material"
           required={materialOptions.length > 0}
           value={formData.material}
-          thumb={
-            formData.material ? (
-              <MaterialThumb
-                key={formData.material}
-                src={materialPhotos[formData.material]}
-                className="size-full"
-              />
-            ) : undefined
-          }
           unavailable={
             !formData.product
               ? "Pick a sub-product first"
@@ -1681,12 +1612,6 @@ export default function UploadSlabsPage() {
             choices={materialOptions.map((material) => ({
               value: material,
               label: material,
-              visual: (
-                <MaterialThumb
-                  src={materialPhotos[material]}
-                  className="size-full"
-                />
-              ),
             }))}
             value={formData.material}
             onSelect={pickOnce(formData.material, handleMaterialChange)}
@@ -2320,7 +2245,6 @@ export default function UploadSlabsPage() {
                           ? `Preset: ${summaries.details}`
                           : todoText[meta.key]
                       }
-                      thumb={thumbs[meta.key]}
                       hasError={stepHasError(meta.id)}
                       onContinue={() => handleContinue(meta.key)}
                       continueLabel={continueLabel(meta.key)}
