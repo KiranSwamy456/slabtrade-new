@@ -48,7 +48,9 @@ function Button({
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & {
+  Omit<VariantProps<typeof buttonVariants>, "variant"> & {
+    /** "unstyled" keeps only your own classes: photos, tiles, chips, tabs. */
+    variant?: VariantProps<typeof buttonVariants>["variant"] | "unstyled"
     asChild?: boolean
   }) {
   const Comp = asChild ? Slot.Root : "button"
@@ -57,8 +59,12 @@ function Button({
     <Comp
       data-slot="button"
       data-variant={variant}
-      data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      data-size={variant === "unstyled" ? undefined : size}
+      className={
+        variant === "unstyled"
+          ? cn(className)
+          : cn(buttonVariants({ variant, size, className }))
+      }
       {...props}
     />
   )

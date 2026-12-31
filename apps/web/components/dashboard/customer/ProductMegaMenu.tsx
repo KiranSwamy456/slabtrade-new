@@ -23,6 +23,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import {
   PRODUCT_CATALOG,
@@ -278,50 +285,19 @@ export function ProductMegaMenu({
 
   const focusInPanel = (selector: string) => {
     window.setTimeout(() => {
-      panelRef.current?.querySelector<HTMLElement>(selector)?.focus();
+      panelRef.current?.querySelector<HTMLElement>(selector)?.focus({
+        preventScroll: true,
+      });
     }, 0);
   };
 
-  // Close on a tap or click outside, and on Esc anywhere.
-  useEffect(() => {
-    if (!openCategory && !searchOpen) {
-      return;
+  // The tabs and the search box belong to the menu, so using them never counts
+  // as clicking outside.
+  const keepOpenInside = (event: Event) => {
+    if (rootRef.current?.contains(event.target as Node)) {
+      event.preventDefault();
     }
-
-    const handlePointerDown = (event: globalThis.PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        closePanel();
-        setSearchOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        const category = openCategory;
-
-        closePanel();
-        setSearchOpen(false);
-
-        if (
-          category &&
-          rootRef.current?.contains(document.activeElement) &&
-          document.activeElement !== searchRef.current
-        ) {
-          tabRefs.current[category]?.focus();
-        }
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-    // closePanel only clears timers and state, so it needn't be a dependency.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openCategory, searchOpen]);
+  };
 
   // ---- Product tabs -------------------------------------------------------
 
@@ -536,431 +512,488 @@ export function ProductMegaMenu({
     !loading && count !== undefined;
 
   return (
-    <div
-      ref={rootRef}
-      className="relative"
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") {
-          clearTimer(closeTimer);
+    <Popover
+      open={openCategory !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          closePanel();
         }
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === "mouse" && openCategory) {
-          clearTimer(closeTimer);
-          closeTimer.current = window.setTimeout(closePanel, CLOSE_DELAY_MS);
-        }
-      }}
-      onPointerDownCapture={(event) => {
-        pointerType.current = event.pointerType;
-        pointerDownAt.current = Date.now();
       }}
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <nav
-          aria-label="Products"
-          className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-1 contain-inline-size lg:flex-1 lg:pb-0"
-        >
-          <button
-            type="button"
-            data-tab
-            onClick={() => select(EMPTY_PRODUCT_SELECTION)}
-            onPointerEnter={(event) => {
-              if (event.pointerType === "mouse" && openCategory) {
-                closePanel();
-              }
-            }}
-            onKeyDown={(event) => {
-              const tabs = Array.from(
-                rootRef.current?.querySelectorAll<HTMLElement>("[data-tab]") ??
-                  [],
+      <PopoverAnchor asChild>
+        <div
+          ref={rootRef}
+          className="relative"
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") {
+              clearTimer(closeTimer);
+            }
+          }}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse" && openCategory) {
+              clearTimer(closeTimer);
+              closeTimer.current = window.setTimeout(
+                closePanel,
+                CLOSE_DELAY_MS,
               );
-
-              if (event.key === "ArrowRight") {
-                event.preventDefault();
-                tabs[1]?.focus();
-              } else if (event.key === "ArrowLeft") {
-                event.preventDefault();
-                tabs[tabs.length - 1]?.focus();
-              }
-            }}
-            aria-pressed={!value.productCategory}
-            className={cn(
-              "flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
-              !value.productCategory
-                ? "bg-primary text-white shadow-sm"
-                : "bg-white/70 text-slate-700 ring-1 ring-slate-200/80 hover:bg-white hover:text-slate-900 hover:ring-primary/25",
-            )}
-          >
-            <Boxes className="size-4" />
-            All
-          </button>
-
-          {PRODUCT_CATEGORIES.map((category) => {
-            const Icon = categoryIcon(category);
-            const selected = value.productCategory === category;
-            const open = openCategory === category;
-            const count = counts.category[category];
-
-            return (
-              <button
-                key={category}
-                ref={(element) => {
-                  if (element) {
-                    tabRefs.current[category] = element;
-                  }
-                }}
+            }
+          }}
+          onPointerDownCapture={(event) => {
+            pointerType.current = event.pointerType;
+            pointerDownAt.current = Date.now();
+          }}
+        >
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <nav
+              aria-label="Products"
+              className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 pb-1 contain-inline-size lg:flex-1 lg:pb-0"
+            >
+              <Button
+                variant="unstyled"
                 type="button"
                 data-tab
-                aria-haspopup="true"
-                aria-expanded={open}
-                aria-controls={open ? panelId : undefined}
-                onPointerEnter={(event) =>
-                  handleTabPointerEnter(event, category)
-                }
-                onPointerLeave={() => clearTimer(openTimer)}
-                onClick={(event) => handleTabClick(event, category)}
-                onKeyDown={(event) => handleTabKeyDown(event, category)}
+                onClick={() => select(EMPTY_PRODUCT_SELECTION)}
+                onPointerEnter={(event) => {
+                  if (event.pointerType === "mouse" && openCategory) {
+                    closePanel();
+                  }
+                }}
+                onKeyDown={(event) => {
+                  const tabs = Array.from(
+                    rootRef.current?.querySelectorAll<HTMLElement>(
+                      "[data-tab]",
+                    ) ?? [],
+                  );
+
+                  if (event.key === "ArrowRight") {
+                    event.preventDefault();
+                    tabs[1]?.focus();
+                  } else if (event.key === "ArrowLeft") {
+                    event.preventDefault();
+                    tabs[tabs.length - 1]?.focus();
+                  }
+                }}
+                aria-pressed={!value.productCategory}
                 className={cn(
-                  "group flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
-                  selected
+                  "flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                  !value.productCategory
                     ? "bg-primary text-white shadow-sm"
-                    : open
-                      ? "bg-white text-primary ring-1 ring-primary/30"
-                      : "bg-white/70 text-slate-700 ring-1 ring-slate-200/80 hover:bg-white hover:text-slate-900 hover:ring-primary/25",
+                    : "bg-white/70 text-slate-700 ring-1 ring-slate-200/80 hover:bg-white hover:text-slate-900 hover:ring-primary/25",
                 )}
               >
-                <Icon className="size-4" />
-                {category}
-                {showCount(count) && (
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums",
-                      selected
-                        ? "bg-white/20 text-white"
-                        : "bg-primary/10 text-primary",
-                    )}
-                  >
-                    {count}
-                  </span>
-                )}
-                <ChevronDown
-                  className={cn(
-                    "size-3.5 opacity-60 transition-transform duration-200",
-                    open && "rotate-180",
-                  )}
-                />
-              </button>
-            );
-          })}
-        </nav>
+                <Boxes className="size-4" />
+                All
+              </Button>
 
-        <div className="relative lg:w-80 lg:shrink-0">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
-          <input
-            ref={searchRef}
-            type="search"
-            role="combobox"
-            aria-expanded={searchOpen && results.length > 0}
-            aria-controls={resultsId}
-            aria-autocomplete="list"
-            aria-label="Search products, sub-products and materials"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setHighlighted(0);
-              setSearchOpen(true);
-              closePanel();
-            }}
-            onFocus={() => {
-              if (query.trim()) {
-                setSearchOpen(true);
-              }
-            }}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="Search granite, quartz, Absolute Black…"
-            className="h-10 w-full rounded-xl border-0 bg-white/85 pr-9 pl-10 text-sm text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-all duration-150 outline-none placeholder:text-slate-400 hover:bg-white hover:ring-primary/25 focus:bg-white focus:ring-2 focus:ring-primary/40 [&::-webkit-search-cancel-button]:appearance-none"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => {
-                setQuery("");
-                setSearchOpen(false);
-                searchRef.current?.focus();
-              }}
-              className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-
-          {searchOpen && query.trim() && (
-            <div
-              id={resultsId}
-              role="listbox"
-              aria-label="Search results"
-              className="absolute top-full right-0 z-40 mt-2 w-full overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 duration-150 animate-in fade-in-0 slide-in-from-top-1 lg:w-[26rem]"
-            >
-              {results.length === 0 ? (
-                <p className="px-3 py-6 text-center text-sm text-slate-500">
-                  Nothing matches “{query.trim()}”.
-                </p>
-              ) : (
-                results.map((result, index) => (
-                  <button
-                    key={`${result.level}-${result.path}-${result.label}`}
-                    type="button"
-                    role="option"
-                    aria-selected={index === highlighted}
-                    onPointerEnter={() => setHighlighted(index)}
-                    onClick={() => select(result.selection)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150",
-                      index === highlighted && "bg-primary/[0.07]",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "flex size-8 shrink-0 items-center justify-center rounded-lg",
-                        result.level === 3
-                          ? "bg-slate-100 text-slate-500"
-                          : "bg-primary/10 text-primary",
-                      )}
-                    >
-                      {(() => {
-                        const Icon = result.selection.productCategory
-                          ? categoryIcon(result.selection.productCategory)
-                          : Boxes;
-                        return <Icon className="size-4" />;
-                      })()}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-slate-900">
-                        {result.label}
-                      </span>
-                      <span className="block truncate text-xs text-slate-500">
-                        {result.path}
-                      </span>
-                    </span>
-                    {showCount(result.count) && result.count > 0 && (
-                      <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                        {lotsLabel(result.count)}
-                      </span>
-                    )}
-                  </button>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {openCategory && (
-        <div
-          id={panelId}
-          ref={panelRef}
-          role="region"
-          aria-label={`${openCategory} sub-products and materials`}
-          onKeyDown={handlePanelKeyDown}
-          className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl bg-white shadow-[0_30px_70px_-24px_rgba(15,23,42,0.35)] ring-1 ring-slate-200 duration-150 animate-in fade-in-0 slide-in-from-top-1"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-primary/[0.06] to-transparent px-4 py-2.5">
-            <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              {(() => {
-                const Icon = categoryIcon(openCategory);
-                return <Icon className="size-4 text-primary" />;
-              })()}
-              {openCategory}
-              {showCount(counts.category[openCategory]) && (
-                <span className="text-xs font-normal whitespace-nowrap text-slate-500">
-                  {lotsLabel(counts.category[openCategory] ?? 0)}
-                </span>
-              )}
-            </p>
-            <button
-              type="button"
-              onClick={() =>
-                select({
-                  productCategory: openCategory,
-                  product: "",
-                  material: "",
-                })
-              }
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-            >
-              Show all
-              <span className="hidden sm:inline"> {openCategory}</span>
-              <ChevronRight className="size-3.5" />
-            </button>
-          </div>
-
-          <div className="flex max-h-[min(70vh,28rem)] flex-col sm:flex-row">
-            <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-100 p-2 sm:w-48 sm:flex-col lg:w-60 sm:overflow-y-auto sm:border-r sm:border-b-0">
-              {openSubs.map((sub) => {
-                const active = activeSub === sub;
-                const selected =
-                  value.productCategory === openCategory &&
-                  value.product === sub;
-                const materialCount = materialsBySub[sub]?.length ?? 0;
+              {PRODUCT_CATEGORIES.map((category) => {
+                const Icon = categoryIcon(category);
+                const selected = value.productCategory === category;
+                const open = openCategory === category;
+                const count = counts.category[category];
 
                 return (
-                  <button
-                    key={sub}
-                    type="button"
-                    data-rail-item
-                    data-active={active ? "" : undefined}
-                    onPointerEnter={(event) =>
-                      handleSubPointerEnter(event, sub)
-                    }
-                    onPointerLeave={() => clearTimer(subTimer)}
-                    onFocus={() => {
-                      // Keyboard focus shows the materials; a press is
-                      // handled by the click instead.
-                      if (Date.now() - pointerDownAt.current > 500) {
-                        setActiveSub(sub);
+                  <Button
+                    variant="unstyled"
+                    key={category}
+                    ref={(element) => {
+                      if (element) {
+                        tabRefs.current[category] = element;
                       }
                     }}
-                    onClick={(event) =>
-                      handleSubClick(event, openCategory, sub)
+                    type="button"
+                    data-tab
+                    aria-haspopup="dialog"
+                    aria-expanded={open}
+                    aria-controls={open ? panelId : undefined}
+                    onPointerEnter={(event) =>
+                      handleTabPointerEnter(event, category)
                     }
+                    onPointerLeave={() => clearTimer(openTimer)}
+                    onClick={(event) => handleTabClick(event, category)}
+                    onKeyDown={(event) => handleTabKeyDown(event, category)}
                     className={cn(
-                      "flex shrink-0 items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm whitespace-nowrap transition-colors duration-150 sm:whitespace-normal focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
-                      active
-                        ? "bg-primary/10 font-semibold text-primary"
-                        : "text-slate-700 hover:bg-slate-50",
+                      "group flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                      selected
+                        ? "bg-primary text-white shadow-sm"
+                        : open
+                          ? "bg-white text-primary ring-1 ring-primary/30"
+                          : "bg-white/70 text-slate-700 ring-1 ring-slate-200/80 hover:bg-white hover:text-slate-900 hover:ring-primary/25",
                     )}
                   >
-                    <span className="flex items-center gap-2">
-                      {selected && <Check className="size-3.5" />}
-                      {sub}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      {showCount(counts.product[sub]) &&
-                        (counts.product[sub] ?? 0) > 0 && (
-                          <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-emerald-700 tabular-nums">
-                            {counts.product[sub]}
-                          </span>
+                    <Icon className="size-4" />
+                    {category}
+                    {showCount(count) && (
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums",
+                          selected
+                            ? "bg-white/20 text-white"
+                            : "bg-primary/10 text-primary",
                         )}
-                      {materialCount > 0 && (
-                        <ChevronRight
-                          className={cn(
-                            "hidden size-3.5 sm:block",
-                            active ? "text-primary" : "text-slate-300",
-                          )}
-                        />
+                      >
+                        {count}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={cn(
+                        "size-3.5 opacity-60 transition-transform duration-200",
+                        open && "rotate-180",
                       )}
-                    </span>
-                  </button>
+                    />
+                  </Button>
                 );
               })}
-            </div>
+            </nav>
 
-            <div className="@container min-w-0 flex-1 overflow-y-auto p-4">
-              {activeSub && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {activeSub}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {activeMaterials.length > 0
-                          ? `${activeMaterials.length} materials${country ? ` from ${country}` : ""}`
-                          : "No materials listed"}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      data-material-item
-                      onClick={() =>
-                        select({
-                          productCategory: openCategory,
-                          product: activeSub,
-                          material: "",
-                        })
+            <Popover
+              open={searchOpen && query.trim() !== ""}
+              onOpenChange={setSearchOpen}
+            >
+              <PopoverAnchor asChild>
+                <div className="relative lg:w-80 lg:shrink-0">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-slate-400" />
+                  <Input
+                    ref={searchRef}
+                    type="search"
+                    role="combobox"
+                    aria-expanded={searchOpen && results.length > 0}
+                    aria-controls={resultsId}
+                    aria-autocomplete="list"
+                    aria-label="Search products, sub-products and materials"
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setHighlighted(0);
+                      setSearchOpen(true);
+                      closePanel();
+                    }}
+                    onFocus={() => {
+                      if (query.trim()) {
+                        setSearchOpen(true);
                       }
-                      className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+                    }}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder="Search granite, quartz, Absolute Black…"
+                    className="h-10 w-full rounded-xl border-0 bg-white/85 pr-9 pl-10 text-sm text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-all duration-150 outline-none placeholder:text-slate-400 hover:bg-white hover:ring-primary/25 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-primary/40 [&::-webkit-search-cancel-button]:appearance-none"
+                  />
+                  {query && (
+                    <Button
+                      variant="unstyled"
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setQuery("");
+                        setSearchOpen(false);
+                        searchRef.current?.focus();
+                      }}
+                      className="absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-700"
                     >
-                      All {activeSub}
-                      {showCount(counts.product[activeSub]) &&
-                        ` · ${lotsLabel(counts.product[activeSub] ?? 0)}`}
-                      <ChevronRight className="size-3.5" />
-                    </button>
-                  </div>
-
-                  {inStock.length > 0 && (
-                    <div className="mt-4">
-                      <p className="text-[11px] font-semibold tracking-wider text-emerald-700 uppercase">
-                        In stock now
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {inStock.map(({ material, count }) => (
-                          <MaterialButton
-                            key={`stock-${material}`}
-                            label={material}
-                            count={count}
-                            selected={
-                              value.product === activeSub &&
-                              value.material === material
-                            }
-                            onSelect={() =>
-                              select({
-                                productCategory: openCategory,
-                                product: activeSub,
-                                material,
-                              })
-                            }
-                            chip
-                          />
-                        ))}
-                      </div>
-                    </div>
+                      <X className="size-3.5" />
+                    </Button>
                   )}
 
-                  {activeMaterials.length > 0 ? (
-                    <div className="mt-4">
-                      <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                        All materials
-                      </p>
-                      <div className="mt-2 columns-1 gap-x-2 @xs:columns-2 @lg:columns-3 @3xl:columns-4">
-                        {activeMaterials.map((material) => (
-                          <MaterialButton
-                            key={material}
-                            label={material}
-                            selected={
-                              value.product === activeSub &&
-                              value.material === material
-                            }
-                            onSelect={() =>
-                              select({
-                                productCategory: openCategory,
-                                product: activeSub,
-                                material,
-                              })
-                            }
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="mt-6 flex flex-col items-center gap-1 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center">
-                      <Layers className="size-5 text-slate-300" />
-                      <p className="text-sm text-slate-600">
-                        {activeSub} has no materials to pick from.
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Choose “All {activeSub}” to see every {activeSub} lot.
-                      </p>
-                    </div>
+                  {searchOpen && query.trim() && (
+                    <PopoverContent
+                      id={resultsId}
+                      role="listbox"
+                      aria-label="Search results"
+                      align="end"
+                      sideOffset={8}
+                      avoidCollisions={false}
+                      // Typing goes on in the search box.
+                      onOpenAutoFocus={(event) => event.preventDefault()}
+                      onCloseAutoFocus={(event) => event.preventDefault()}
+                      onInteractOutside={keepOpenInside}
+                      className="z-40 block w-(--radix-popover-trigger-width) overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.35)] ring-slate-200 duration-150 data-[side=bottom]:slide-in-from-top-1 data-open:zoom-in-100 lg:w-[26rem]"
+                    >
+                      {results.length === 0 ? (
+                        <p className="px-3 py-6 text-center text-sm text-slate-500">
+                          Nothing matches “{query.trim()}”.
+                        </p>
+                      ) : (
+                        results.map((result, index) => (
+                          <Button
+                            variant="unstyled"
+                            key={`${result.level}-${result.path}-${result.label}`}
+                            type="button"
+                            role="option"
+                            aria-selected={index === highlighted}
+                            onPointerEnter={() => setHighlighted(index)}
+                            onClick={() => select(result.selection)}
+                            className={cn(
+                              "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150",
+                              index === highlighted && "bg-primary/[0.07]",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                                result.level === 3
+                                  ? "bg-slate-100 text-slate-500"
+                                  : "bg-primary/10 text-primary",
+                              )}
+                            >
+                              {(() => {
+                                const Icon = result.selection.productCategory
+                                  ? categoryIcon(
+                                      result.selection.productCategory,
+                                    )
+                                  : Boxes;
+                                return <Icon className="size-4" />;
+                              })()}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium text-slate-900">
+                                {result.label}
+                              </span>
+                              <span className="block truncate text-xs text-slate-500">
+                                {result.path}
+                              </span>
+                            </span>
+                            {showCount(result.count) && result.count > 0 && (
+                              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                {lotsLabel(result.count)}
+                              </span>
+                            )}
+                          </Button>
+                        ))
+                      )}
+                    </PopoverContent>
                   )}
-                </>
-              )}
-            </div>
+                </div>
+              </PopoverAnchor>
+            </Popover>
           </div>
+
+          {openCategory && (
+            <PopoverContent
+              id={panelId}
+              ref={panelRef}
+              aria-label={`${openCategory} sub-products and materials`}
+              align="start"
+              sideOffset={8}
+              avoidCollisions={false}
+              // Hovering must not move the focus; the keyboard moves it itself.
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onCloseAutoFocus={(event) => event.preventDefault()}
+              onInteractOutside={keepOpenInside}
+              onEscapeKeyDown={() => {
+                const focused = document.activeElement;
+
+                if (
+                  focused !== searchRef.current &&
+                  (panelRef.current?.contains(focused) ||
+                    rootRef.current?.contains(focused))
+                ) {
+                  tabRefs.current[openCategory]?.focus();
+                }
+              }}
+              onKeyDown={handlePanelKeyDown}
+              className="z-40 block w-(--radix-popover-trigger-width) overflow-hidden rounded-2xl bg-white p-0 shadow-[0_30px_70px_-24px_rgba(15,23,42,0.35)] ring-slate-200 duration-150 data-[side=bottom]:slide-in-from-top-1 data-open:zoom-in-100"
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-primary/[0.06] to-transparent px-4 py-2.5">
+                <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  {(() => {
+                    const Icon = categoryIcon(openCategory);
+                    return <Icon className="size-4 text-primary" />;
+                  })()}
+                  {openCategory}
+                  {showCount(counts.category[openCategory]) && (
+                    <span className="text-xs font-normal whitespace-nowrap text-slate-500">
+                      {lotsLabel(counts.category[openCategory] ?? 0)}
+                    </span>
+                  )}
+                </p>
+                <Button
+                  variant="unstyled"
+                  type="button"
+                  onClick={() =>
+                    select({
+                      productCategory: openCategory,
+                      product: "",
+                      material: "",
+                    })
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                >
+                  Show all
+                  <span className="hidden sm:inline"> {openCategory}</span>
+                  <ChevronRight className="size-3.5" />
+                </Button>
+              </div>
+
+              {/* As tall as fits under the menu, so its end is always reachable. */}
+              <div className="flex max-h-[min(70vh,28rem,max(14rem,calc(var(--radix-popover-content-available-height)-4rem)))] flex-col sm:flex-row">
+                <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-100 p-2 sm:w-48 sm:flex-col lg:w-60 sm:overflow-y-auto sm:border-r sm:border-b-0">
+                  {openSubs.map((sub) => {
+                    const active = activeSub === sub;
+                    const selected =
+                      value.productCategory === openCategory &&
+                      value.product === sub;
+                    const materialCount = materialsBySub[sub]?.length ?? 0;
+
+                    return (
+                      <Button
+                        variant="unstyled"
+                        key={sub}
+                        type="button"
+                        data-rail-item
+                        data-active={active ? "" : undefined}
+                        onPointerEnter={(event) =>
+                          handleSubPointerEnter(event, sub)
+                        }
+                        onPointerLeave={() => clearTimer(subTimer)}
+                        onFocus={() => {
+                          // Keyboard focus shows the materials; a press is
+                          // handled by the click instead.
+                          if (Date.now() - pointerDownAt.current > 500) {
+                            setActiveSub(sub);
+                          }
+                        }}
+                        onClick={(event) =>
+                          handleSubClick(event, openCategory, sub)
+                        }
+                        className={cn(
+                          "flex shrink-0 items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm whitespace-nowrap transition-colors duration-150 sm:whitespace-normal focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none",
+                          active
+                            ? "bg-primary/10 font-semibold text-primary"
+                            : "text-slate-700 hover:bg-slate-50",
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          {selected && <Check className="size-3.5" />}
+                          {sub}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          {showCount(counts.product[sub]) &&
+                            (counts.product[sub] ?? 0) > 0 && (
+                              <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] leading-none font-semibold text-emerald-700 tabular-nums">
+                                {counts.product[sub]}
+                              </span>
+                            )}
+                          {materialCount > 0 && (
+                            <ChevronRight
+                              className={cn(
+                                "hidden size-3.5 sm:block",
+                                active ? "text-primary" : "text-slate-300",
+                              )}
+                            />
+                          )}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </div>
+
+                <div className="@container min-w-0 flex-1 overflow-y-auto p-4">
+                  {activeSub && (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900">
+                            {activeSub}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {activeMaterials.length > 0
+                              ? `${activeMaterials.length} materials${country ? ` from ${country}` : ""}`
+                              : "No materials listed"}
+                          </p>
+                        </div>
+                        <Button
+                          variant="unstyled"
+                          type="button"
+                          data-material-item
+                          onClick={() =>
+                            select({
+                              productCategory: openCategory,
+                              product: activeSub,
+                              material: "",
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors duration-150 hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+                        >
+                          All {activeSub}
+                          {showCount(counts.product[activeSub]) &&
+                            ` · ${lotsLabel(counts.product[activeSub] ?? 0)}`}
+                          <ChevronRight className="size-3.5" />
+                        </Button>
+                      </div>
+
+                      {inStock.length > 0 && (
+                        <div className="mt-4">
+                          <p className="text-[11px] font-semibold tracking-wider text-emerald-700 uppercase">
+                            In stock now
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {inStock.map(({ material, count }) => (
+                              <MaterialButton
+                                key={`stock-${material}`}
+                                label={material}
+                                count={count}
+                                selected={
+                                  value.product === activeSub &&
+                                  value.material === material
+                                }
+                                onSelect={() =>
+                                  select({
+                                    productCategory: openCategory,
+                                    product: activeSub,
+                                    material,
+                                  })
+                                }
+                                chip
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {activeMaterials.length > 0 ? (
+                        <div className="mt-4">
+                          <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                            All materials
+                          </p>
+                          <div className="mt-2 columns-1 gap-x-2 @xs:columns-2 @lg:columns-3 @3xl:columns-4">
+                            {activeMaterials.map((material) => (
+                              <MaterialButton
+                                key={material}
+                                label={material}
+                                selected={
+                                  value.product === activeSub &&
+                                  value.material === material
+                                }
+                                onSelect={() =>
+                                  select({
+                                    productCategory: openCategory,
+                                    product: activeSub,
+                                    material,
+                                  })
+                                }
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-6 flex flex-col items-center gap-1 rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center">
+                          <Layers className="size-5 text-slate-300" />
+                          <p className="text-sm text-slate-600">
+                            {activeSub} has no materials to pick from.
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            Choose “All {activeSub}” to see every {activeSub}{" "}
+                            lot.
+                          </p>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </PopoverContent>
+          )}
         </div>
-      )}
-    </div>
+      </PopoverAnchor>
+    </Popover>
   );
 }
 
@@ -979,7 +1012,8 @@ function MaterialButton({
   chip?: boolean;
 }) {
   return (
-    <button
+    <Button
+      variant="unstyled"
       type="button"
       data-material-item
       onClick={onSelect}
@@ -1012,7 +1046,7 @@ function MaterialButton({
         </span>
       )}
       {!chip && selected && <Check className="size-3.5 shrink-0" />}
-    </button>
+    </Button>
   );
 }
 
@@ -1081,26 +1115,28 @@ export function SelectionPath({ value, onChange }: SelectionPathProps) {
                   {crumb.label}
                 </span>
               ) : (
-                <button
+                <Button
+                  variant="unstyled"
                   type="button"
                   onClick={() => onChange(crumb.selection)}
                   className="truncate text-slate-600 transition-colors hover:text-primary hover:underline"
                 >
                   {crumb.label}
-                </button>
+                </Button>
               )}
             </span>
           );
         })}
       </nav>
-      <button
+      <Button
+        variant="unstyled"
         type="button"
         aria-label="Clear product selection"
         onClick={() => onChange(EMPTY_PRODUCT_SELECTION)}
         className="ml-1 flex size-7 shrink-0 items-center justify-center rounded-lg text-primary/70 transition-colors hover:bg-primary/10 hover:text-primary"
       >
         <X className="size-3.5" />
-      </button>
+      </Button>
     </div>
   );
 }

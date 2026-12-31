@@ -44,6 +44,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
@@ -295,7 +296,8 @@ function CartControls({
           height,
         )}
       >
-        <button
+        <Button
+          variant="unstyled"
           type="button"
           aria-label={
             cartItem.quantity === 1 ? "Remove from cart" : "Decrease quantity"
@@ -325,14 +327,15 @@ function CartControls({
           ) : (
             <Minus className="size-3.5" />
           )}
-        </button>
+        </Button>
         <span
           aria-live="polite"
           className="min-w-6 text-center text-xs font-semibold tabular-nums"
         >
           {cartItem.quantity}
         </span>
-        <button
+        <Button
+          variant="unstyled"
           type="button"
           aria-label="Increase quantity"
           onClick={() => cart.updateQuantity(listing.id, cartItem.quantity + 1)}
@@ -342,7 +345,7 @@ function CartControls({
           )}
         >
           <Plus className="size-3.5" />
-        </button>
+        </Button>
       </div>
 
       <Link
@@ -415,7 +418,8 @@ function ListingCard({
 
   return (
     <Card className="group w-full gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-[0_8px_30px_rgba(15,23,42,0.06)] ring-0 transition-shadow duration-200 hover:shadow-[0_22px_45px_-22px_rgba(13,92,99,0.4)]">
-      <button
+      <Button
+        variant="unstyled"
         type="button"
         onClick={onQuickView}
         aria-label={`Quick view: ${listing.materialName}`}
@@ -457,7 +461,7 @@ function ListingCard({
           <Eye className="size-3.5" />
           Quick view
         </span>
-      </button>
+      </Button>
 
       {zoom && imageUrl && !showFallback && (
         <ZoomPreview
@@ -471,14 +475,15 @@ function ListingCard({
 
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="min-w-0">
-          <button
+          <Button
+            variant="unstyled"
             type="button"
             tabIndex={-1}
             onClick={onQuickView}
             className="block max-w-full truncate text-left text-sm font-semibold text-slate-900 transition-colors hover:text-primary"
           >
             {listing.materialName}
-          </button>
+          </Button>
           <p className="mt-0.5 truncate text-xs text-slate-500">
             {[listing.product || listing.productCategory, listing.vendorName]
               .filter(Boolean)
@@ -597,22 +602,24 @@ function QuickView({ listing }: { listing: MarketplaceSlabListing }) {
 
         {total > 1 && (
           <>
-            <button
+            <Button
+              variant="unstyled"
               type="button"
               aria-label="Previous photo"
               onClick={() => goTo(index - 1)}
               className="absolute top-1/2 left-3 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition-colors hover:bg-white"
             >
               <ChevronLeft className="size-4" />
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="unstyled"
               type="button"
               aria-label="Next photo"
               onClick={() => goTo(index + 1)}
               className="absolute top-1/2 right-3 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-slate-800 shadow-md transition-colors hover:bg-white"
             >
               <ChevronRight className="size-4" />
-            </button>
+            </Button>
             <span className="absolute bottom-3 left-3 rounded-full bg-slate-900/60 px-2 py-0.5 text-xs font-medium text-white">
               {index + 1} / {total}
             </span>
@@ -634,7 +641,8 @@ function QuickView({ listing }: { listing: MarketplaceSlabListing }) {
       {total > 1 && (
         <div className="flex shrink-0 gap-2 overflow-x-auto px-5 pt-3">
           {listing.images.map((photo, photoIndex) => (
-            <button
+            <Button
+              variant="unstyled"
               key={photo}
               type="button"
               aria-label={`Show photo ${photoIndex + 1}`}
@@ -660,7 +668,7 @@ function QuickView({ listing }: { listing: MarketplaceSlabListing }) {
                   }
                 />
               )}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -716,7 +724,7 @@ const FILTER_TRIGGER_CLASS =
   "h-9 w-full rounded-xl border-transparent bg-white/85 pr-3 text-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-colors duration-150 hover:bg-white hover:ring-primary/25 data-[state=open]:bg-white data-[state=open]:ring-2 data-[state=open]:ring-primary/40 lg:w-48";
 
 /**
- * A compact dropdown with its label shown inside the left edge. The <label>
+ * A compact dropdown with its label shown inside the left edge. The label
  * also gives the dropdown its accessible name ("Country", not "All").
  */
 function InlineFilter({
@@ -727,12 +735,12 @@ function InlineFilter({
   children: ReactNode;
 }) {
   return (
-    <label className="relative block">
+    <Label className="relative block font-normal select-auto">
       <span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-xs font-medium text-slate-400">
         {label}
       </span>
       {children}
-    </label>
+    </Label>
   );
 }
 
@@ -747,7 +755,8 @@ function FilterChip({
   onRemove: () => void;
 }) {
   return (
-    <button
+    <Button
+      variant="unstyled"
       type="button"
       onClick={onRemove}
       aria-label={`Remove ${label.toLowerCase()} filter: ${value}`}
@@ -756,7 +765,7 @@ function FilterChip({
       <span className="text-slate-400">{label}:</span>
       <span className="font-medium">{value}</span>
       <X className="size-3.5 text-slate-400" />
-    </button>
+    </Button>
   );
 }
 
