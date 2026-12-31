@@ -8,6 +8,7 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { AppNotification } from "@/services/notification.service";
 import { getSlabImageUrl } from "@/services/slab.service";
@@ -56,14 +57,19 @@ export function NotificationTitle({
           {title}
         </Link>
       ) : (
-        <button
+        <Button
           data-cover
           type="button"
+          variant="ghost"
           onClick={() => onOpen(notification)}
-          className={cn(COVER_CLASS, "text-left")}
+          // Moving it while pressed would shrink the clickable area.
+          className={cn(
+            "h-auto justify-start border-0 p-0 text-left leading-5 font-[inherit] whitespace-normal hover:bg-transparent focus-visible:ring-0 active:not-aria-[haspopup]:translate-none",
+            COVER_CLASS,
+          )}
         >
           {title}
-        </button>
+        </Button>
       )}
     </h4>
   );

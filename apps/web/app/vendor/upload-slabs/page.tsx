@@ -33,7 +33,6 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { Dialog as DialogPrimitive } from "radix-ui";
 import { toast } from "sonner";
 
 /* eslint-disable @next/next/no-img-element -- local blob: preview URLs aren't supported by next/image */
@@ -59,6 +58,12 @@ import { NoCountryCard } from "@/components/dashboard/countries/NoCountryCard";
 import { useMyCountries } from "@/components/dashboard/countries/use-my-countries";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -3084,7 +3089,7 @@ function PhotoViewer({
   };
 
   return (
-    <DialogPrimitive.Root
+    <Dialog
       open={open}
       onOpenChange={(next) => {
         if (!next) {
@@ -3092,133 +3097,136 @@ function PhotoViewer({
         }
       }}
     >
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
-        <DialogPrimitive.Content
-          aria-describedby={undefined}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowRight") {
-              event.preventDefault();
-              go(1);
-            } else if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              go(-1);
-            }
-          }}
-          className="fixed inset-0 z-50 flex flex-col text-white outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
-        >
-          <DialogPrimitive.Title className="sr-only">
-            Slab photo {current + 1} of {count}
-          </DialogPrimitive.Title>
+      <DialogContent
+        showCloseButton={false}
+        aria-describedby={undefined}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            go(1);
+          } else if (event.key === "ArrowLeft") {
+            event.preventDefault();
+            go(-1);
+          }
+        }}
+        className="inset-0 flex max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none bg-slate-950/90 p-0 text-base text-white ring-0 backdrop-blur-sm sm:max-w-none"
+      >
+        <DialogTitle className="sr-only">
+          Slab photo {current + 1} of {count}
+        </DialogTitle>
 
-          <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-2 text-sm">
-              <span className="font-semibold">
-                {current + 1} / {count}
+        <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="font-semibold">
+              {current + 1} / {count}
+            </span>
+            {current === 0 && (
+              <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold">
+                <Star className="size-3 fill-current" />
+                Cover
               </span>
-              {current === 0 && (
-                <span className="flex items-center gap-1 rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold">
-                  <Star className="size-3 fill-current" />
-                  Cover
-                </span>
-              )}
-            </div>
+            )}
+          </div>
 
-            <div className="flex items-center gap-1.5">
-              {current !== 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => onMakeCover(current)}
-                  disabled={disabled}
-                  className="h-9 rounded-xl text-white hover:bg-white/10 hover:text-white"
-                >
-                  <Star className="size-4" />
-                  Make cover
-                </Button>
-              )}
+          <div className="flex items-center gap-1.5">
+            {current !== 0 && (
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => onRemove(current)}
+                onClick={() => onMakeCover(current)}
                 disabled={disabled}
-                className="h-9 rounded-xl text-white hover:bg-rose-500/20 hover:text-rose-200"
+                className="h-9 rounded-xl text-white hover:bg-white/10 hover:text-white"
               >
-                <Trash2 className="size-4" />
-                Remove
+                <Star className="size-4" />
+                Make cover
               </Button>
-              <DialogPrimitive.Close asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Close"
-                  className="size-9 rounded-xl text-white hover:bg-white/10 hover:text-white"
-                >
-                  <X className="size-5" />
-                </Button>
-              </DialogPrimitive.Close>
-            </div>
-          </div>
-
-          <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-20">
-            {photos[current] && (
-              <img
-                key={photos[current]}
-                src={photos[current]}
-                alt={`Slab photo ${current + 1}`}
-                className="max-h-full max-w-full animate-in rounded-2xl object-contain shadow-2xl fade-in-0"
-              />
             )}
-
-            {count > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => go(-1)}
-                  aria-label="Previous photo"
-                  className="absolute left-3 flex size-11 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20 backdrop-blur transition-colors hover:bg-white/20 sm:left-6"
-                >
-                  <ChevronLeft className="size-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => go(1)}
-                  aria-label="Next photo"
-                  className="absolute right-3 flex size-11 items-center justify-center rounded-full bg-white/10 ring-1 ring-white/20 backdrop-blur transition-colors hover:bg-white/20 sm:right-6"
-                >
-                  <ChevronRight className="size-5" />
-                </button>
-              </>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => onRemove(current)}
+              disabled={disabled}
+              className="h-9 rounded-xl text-white hover:bg-rose-500/20 hover:text-rose-200"
+            >
+              <Trash2 className="size-4" />
+              Remove
+            </Button>
+            <DialogClose asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Close"
+                className="size-9 rounded-xl text-white hover:bg-white/10 hover:text-white"
+              >
+                <X className="size-5" />
+              </Button>
+            </DialogClose>
           </div>
+        </div>
+
+        <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-20">
+          {photos[current] && (
+            <img
+              key={photos[current]}
+              src={photos[current]}
+              alt={`Slab photo ${current + 1}`}
+              className="max-h-full max-w-full animate-in rounded-2xl object-contain shadow-2xl fade-in-0"
+            />
+          )}
 
           {count > 1 && (
-            <div className="flex justify-center gap-2 overflow-x-auto px-4 py-4">
-              {photos.map((src, i) => (
-                <button
-                  key={src}
-                  type="button"
-                  onClick={() => onIndexChange(i)}
-                  aria-label={`Show photo ${i + 1}`}
-                  className={cn(
-                    "relative size-14 shrink-0 overflow-hidden rounded-xl ring-2 transition-all",
-                    i === current
-                      ? "ring-white"
-                      : "opacity-50 ring-transparent hover:opacity-100",
-                  )}
-                >
-                  <img src={src} alt="" className="size-full object-cover" />
-                  {i === 0 && (
-                    <Star className="absolute top-1 left-1 size-3 fill-white text-white drop-shadow" />
-                  )}
-                </button>
-              ))}
-            </div>
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => go(-1)}
+                aria-label="Previous photo"
+                className="absolute left-3 size-11 rounded-full bg-white/10 ring-1 ring-white/20 backdrop-blur hover:bg-white/20 hover:text-white sm:left-6"
+              >
+                <ChevronLeft className="size-5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => go(1)}
+                aria-label="Next photo"
+                className="absolute right-3 size-11 rounded-full bg-white/10 ring-1 ring-white/20 backdrop-blur hover:bg-white/20 hover:text-white sm:right-6"
+              >
+                <ChevronRight className="size-5" />
+              </Button>
+            </>
           )}
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+        </div>
+
+        {count > 1 && (
+          <div className="flex justify-center gap-2 overflow-x-auto px-4 py-4">
+            {photos.map((src, i) => (
+              <Button
+                key={src}
+                type="button"
+                variant="ghost"
+                onClick={() => onIndexChange(i)}
+                aria-label={`Show photo ${i + 1}`}
+                className={cn(
+                  "relative size-14 shrink-0 overflow-hidden rounded-xl border-0 p-0 ring-2",
+                  i === current
+                    ? "ring-white"
+                    : "opacity-50 ring-transparent hover:opacity-100",
+                )}
+              >
+                <img src={src} alt="" className="size-full object-cover" />
+                {i === 0 && (
+                  <Star className="absolute top-1 left-1 size-3 fill-white text-white drop-shadow" />
+                )}
+              </Button>
+            ))}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -4,10 +4,12 @@ import { FormEvent, useState, type RefObject } from "react";
 import { BellRing, Check, Search, Send } from "lucide-react";
 import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingButton } from "@/components/ui/loading-button";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
 import { authStorage } from "@/lib/auth/auth-storage";
 import { countryName, type SellingCountryCode } from "@/lib/countries";
@@ -143,9 +145,15 @@ export function CountryRequestForm({
               />
             </div>
 
-            <div className="mt-2.5 grid grid-cols-2 gap-2">
+            <RadioGroup
+              name="request-country"
+              aria-label="Country"
+              value={country ?? ""}
+              onValueChange={(code) => pick(code as SellingCountryCode)}
+              className="mt-2.5 grid-cols-2"
+            >
               {matches.map((code) => (
-                <label
+                <Label
                   key={code}
                   className={cn(
                     "flex min-h-10 cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-1.5 text-[13px] font-medium transition-colors pointer-coarse:min-h-11 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-primary/30",
@@ -154,22 +162,15 @@ export function CountryRequestForm({
                       : "border-slate-200 text-slate-800 hover:border-primary/40 hover:bg-slate-50",
                   )}
                 >
-                  <input
-                    type="radio"
-                    name="request-country"
-                    value={code}
-                    checked={code === country}
-                    onChange={() => pick(code)}
-                    className="sr-only"
-                  />
+                  <RadioGroupItem value={code} className="absolute sr-only" />
                   <CountryFlag code={code} />
                   <span className="min-w-0 flex-1 leading-tight">
                     {countryName(code)}
                   </span>
                   {code === country && <Check className="size-4 shrink-0" />}
-                </label>
+                </Label>
               ))}
-            </div>
+            </RadioGroup>
 
             {matches.length === 0 && (
               <p
@@ -209,19 +210,21 @@ export function CountryRequestForm({
             {reason === "" && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {REASON_IDEAS.map((idea) => (
-                  <button
+                  <Button
                     key={idea}
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={sending}
                     onClick={() => {
                       setReason(idea);
                       setError("");
                       reasonRef.current?.focus();
                     }}
-                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-left text-xs text-slate-700 transition-colors outline-none hover:border-primary/40 hover:text-primary focus-visible:ring-3 focus-visible:ring-primary/30 pointer-coarse:min-h-11"
+                    className="h-auto min-h-6.5 rounded-full border-slate-200 bg-slate-50 py-1 text-left text-xs font-normal whitespace-normal text-slate-700 hover:border-primary/40 hover:text-primary pointer-coarse:min-h-11"
                   >
                     {idea}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}
