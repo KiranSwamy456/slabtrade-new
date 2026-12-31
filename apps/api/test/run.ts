@@ -47,6 +47,7 @@ async function main() {
       "--test",
       "--test-reporter=spec",
       "test/country-access.test.ts",
+      "test/logger.test.ts",
     ]);
   }
 
