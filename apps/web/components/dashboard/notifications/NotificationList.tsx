@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { BellRing, Loader2 } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
+import { CheckCheck, CloudOff, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type {
@@ -16,9 +16,6 @@ import { useNotifications } from "./NotificationsProvider";
 import { useNotificationList } from "./use-notification-list";
 
 const PAGE_SIZE = 20;
-
-const CARD_CLASS =
-  "overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm";
 
 const EMPTY: Record<NotificationFilter, { title: string; text: string }> = {
   all: {
@@ -73,41 +70,35 @@ export function NotificationList({ filter }: { filter: NotificationFilter }) {
 
   if ((items === null && failed) || (usedUp && more === "failed")) {
     return (
-      <div role="alert" className={`${CARD_CLASS} px-6 py-12 text-center`}>
-        <p className="font-semibold text-slate-900">
-          Couldn&apos;t load your notifications
-        </p>
-        <p className="mt-1 text-sm text-slate-600">
-          Check your connection and try again.
-        </p>
-        <Button
-          variant="outline"
-          className="mt-4 h-9 px-4 pointer-coarse:h-11"
-          onClick={() => (usedUp ? void loadMore() : reload())}
+      <div role="alert">
+        <Message
+          icon={<CloudOff className="size-6" />}
+          title="Couldn't load your notifications"
+          text="Check your connection and try again."
         >
-          Retry
-        </Button>
+          <Button
+            variant="outline"
+            className="mt-5 h-9 border-slate-300 px-4 pointer-coarse:h-11"
+            onClick={() => (usedUp ? void loadMore() : reload())}
+          >
+            Retry
+          </Button>
+        </Message>
       </div>
     );
   }
 
   if (items === null || usedUp) {
-    return (
-      <div className={CARD_CLASS}>
-        <NotificationRowsSkeleton count={5} />
-      </div>
-    );
+    return <NotificationRowsSkeleton count={5} />;
   }
 
   if (items.length === 0) {
     return (
-      <div className={`${CARD_CLASS} px-6 py-12 text-center`}>
-        <BellRing aria-hidden className="mx-auto size-6 text-primary" />
-        <p className="mt-3 font-semibold text-slate-900">
-          {EMPTY[filter].title}
-        </p>
-        <p className="mt-1 text-sm text-slate-600">{EMPTY[filter].text}</p>
-      </div>
+      <Message
+        icon={<CheckCheck className="size-6" />}
+        title={EMPTY[filter].title}
+        text={EMPTY[filter].text}
+      />
     );
   }
 
@@ -125,13 +116,13 @@ export function NotificationList({ filter }: { filter: NotificationFilter }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="divide-y divide-slate-200">
       {groupByPeriod(items).map((group) => (
         <section key={group.period} aria-label={group.period}>
-          <h3 className="mb-2 text-sm font-medium text-slate-600">
+          <h3 className="border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600 @2xl:px-5">
             {group.period}
           </h3>
-          <ul className={`${CARD_CLASS} divide-y divide-slate-200`}>
+          <ul className="divide-y divide-slate-200">
             {group.items.map((item) => (
               <li key={item.id}>
                 <NotificationRow
@@ -148,8 +139,8 @@ export function NotificationList({ filter }: { filter: NotificationFilter }) {
         </section>
       ))}
 
-      {hasMore && (
-        <div className="text-center">
+      {hasMore ? (
+        <div className="px-4 py-3 text-center">
           {more === "failed" && (
             <p role="alert" className="mb-2 text-sm text-red-700">
               Couldn&apos;t load more. Try again.
@@ -167,7 +158,38 @@ export function NotificationList({ filter }: { filter: NotificationFilter }) {
             Load more
           </Button>
         </div>
+      ) : (
+        <p className="px-4 py-3.5 text-center text-xs text-slate-500">
+          No older notifications
+        </p>
       )}
+    </div>
+  );
+}
+
+/** Shown in the card when there are no rows. */
+function Message({
+  icon,
+  title,
+  text,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  text: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center px-6 py-16 text-center">
+      <span
+        aria-hidden
+        className="flex size-14 items-center justify-center rounded-2xl bg-primary/[0.08] text-primary"
+      >
+        {icon}
+      </span>
+      <p className="mt-4 text-base font-semibold text-slate-900">{title}</p>
+      <p className="mt-1 text-sm text-slate-600">{text}</p>
+      {children}
     </div>
   );
 }

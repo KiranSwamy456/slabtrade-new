@@ -14,10 +14,10 @@ import type { AppNotification } from "@/services/notification.service";
 
 /** Green: good news. Red: rejected or cancelled. Amber: needs action. */
 const TINTS = {
-  green: "bg-emerald-50 text-emerald-700",
-  red: "bg-red-50 text-red-700",
+  green: "bg-emerald-100 text-emerald-800",
+  red: "bg-red-100 text-red-700",
   teal: "bg-primary/10 text-primary",
-  amber: "bg-amber-50 text-amber-800",
+  amber: "bg-amber-100 text-amber-800",
 } as const;
 
 type Kind = {
