@@ -3,9 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ChevronsUpDown, LogOut, User as UserIcon } from "lucide-react";
-import { toast } from "sonner";
+import { usePathname } from "next/navigation";
 
 import {
   Sidebar,
@@ -19,20 +17,11 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  useSidebar,
 } from "@/components/ui/sidebar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { authStorage } from "@/lib/auth/auth-storage";
 import { cn } from "@/lib/utils";
 import type { User } from "@/types/auth";
+
+import { NavUser } from "./NavUser";
 
 export interface DashboardNavItem {
   title: string;
@@ -47,36 +36,16 @@ export interface DashboardNavItem {
 interface AppSidebarProps {
   navItems: DashboardNavItem[];
   user: User;
+  /** Page with all notifications, for the account menu. */
+  notificationsUrl?: string;
 }
 
-function getInitials(user: User) {
-  const first = user.firstName?.[0] ?? "";
-  const last = user.lastName?.[0] ?? "";
-  return (first + last).toUpperCase() || <UserIcon className="size-4" />;
-}
-
-/** "vendor" → "Vendor", for the label under the user's name. */
-function roleLabel(user: User) {
-  const name = user.role?.name ?? "";
-  return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
-}
-
-function UserAvatar({ user, className }: { user: User; className: string }) {
-  return (
-    <Avatar className={className}>
-      <AvatarFallback className="rounded-lg bg-primary text-xs font-semibold text-primary-foreground">
-        {getInitials(user)}
-      </AvatarFallback>
-    </Avatar>
-  );
-}
-
-export function AppSidebar({ navItems, user }: AppSidebarProps) {
+export function AppSidebar({
+  navItems,
+  user,
+  notificationsUrl,
+}: AppSidebarProps) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { isMobile, state } = useSidebar();
-  const collapsed = state === "collapsed" && !isMobile;
-  const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ");
 
   /*
    * Pick the single most specific nav item whose url matches the current
@@ -91,12 +60,6 @@ export function AppSidebar({ navItems, user }: AppSidebarProps) {
     if (best === null || item.url.length > best.length) return item.url;
     return best;
   }, null);
-
-  const handleLogout = () => {
-    authStorage.clear();
-    toast.success("Logged out successfully");
-    router.replace("/login");
-  };
 
   return (
     <Sidebar collapsible="icon">
@@ -160,54 +123,8 @@ export function AppSidebar({ navItems, user }: AppSidebarProps) {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border p-2">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <SidebarMenuButton
-              size="lg"
-              className="h-12 rounded-xl px-2 data-[state=open]:bg-sidebar-accent"
-            >
-              <UserAvatar user={user} className="size-8 rounded-lg" />
-              <div className="grid min-w-0 flex-1 text-left leading-tight">
-                <span className="truncate text-sm font-semibold text-slate-900">
-                  {fullName}
-                </span>
-                <span className="truncate text-xs text-slate-500">
-                  {roleLabel(user)}
-                </span>
-              </div>
-              <ChevronsUpDown className="ml-auto text-slate-400" />
-            </SidebarMenuButton>
-          </DropdownMenuTrigger>
-
-          {/* Opens upwards inside the sidebar; beside it when collapsed. */}
-          <DropdownMenuContent
-            side={collapsed ? "right" : "top"}
-            align={collapsed ? "end" : "start"}
-            sideOffset={8}
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-52 rounded-xl p-1.5"
-          >
-            <DropdownMenuLabel className="p-0 font-normal">
-              <div className="grid gap-0.5 rounded-lg bg-slate-50 px-2.5 py-2 leading-tight">
-                <span className="truncate text-sm font-semibold text-slate-900">
-                  {fullName}
-                </span>
-                <span className="text-xs break-all text-slate-500">
-                  {user.email}
-                </span>
-              </div>
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator className="my-1.5" />
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={handleLogout}
-              className="h-9 rounded-lg px-2.5 font-medium"
-            >
-              <LogOut />
-              Log out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <SidebarFooter>
+        <NavUser user={user} notificationsUrl={notificationsUrl} />
       </SidebarFooter>
     </Sidebar>
   );

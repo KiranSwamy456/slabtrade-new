@@ -116,6 +116,7 @@ function SidebarWithNotifications({
         },
       ]}
       user={user}
+      notificationsUrl={pageUrl}
     />
   );
 }
