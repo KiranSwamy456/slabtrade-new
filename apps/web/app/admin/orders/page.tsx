@@ -14,6 +14,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { OrdersDataTable } from "@/components/dashboard/OrdersDataTable";
 
+const UPDATED_MESSAGES: Partial<Record<OrderStatus, string>> = {
+  Confirmed: "Order accepted",
+  Shipped: "Order marked as shipped",
+  Delivered: "Order marked as delivered",
+  Cancelled: "Order rejected",
+};
+
 export default function AdminOrdersPage() {
   const { user } = useAuthGuard({ allowedRoles: ["admin"] });
 
@@ -70,10 +77,9 @@ export default function AdminOrdersPage() {
         ),
       );
 
-      toast.success(
-        status === "Confirmed" ? "Order accepted" : "Order rejected",
-        { description: order.orderNumber },
-      );
+      toast.success(UPDATED_MESSAGES[status], {
+        description: order.orderNumber,
+      });
     } catch (error) {
       toast.error("Failed to update order", {
         description:
@@ -103,11 +109,7 @@ export default function AdminOrdersPage() {
           </CardContent>
         </Card>
       ) : (
-        <OrdersDataTable
-          orders={orders}
-          onAccept={(order) => handleUpdateStatus(order, "Confirmed")}
-          onIgnore={(order) => handleUpdateStatus(order, "Cancelled")}
-        />
+        <OrdersDataTable orders={orders} onUpdateStatus={handleUpdateStatus} />
       )}
     </div>
   );

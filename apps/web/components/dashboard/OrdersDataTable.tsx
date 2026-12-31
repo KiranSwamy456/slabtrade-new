@@ -18,8 +18,11 @@ import {
   ChevronRight,
   Loader2,
   MoreVertical,
+  PackageCheck,
   Search,
+  Truck,
   X,
+  type LucideIcon,
 } from "lucide-react";
 
 import {
@@ -91,84 +94,133 @@ function formatDate(value: string) {
   });
 }
 
+type OrderAction = {
+  status: OrderStatus;
+  label: string;
+  icon: LucideIcon;
+  question: string;
+  /** Follows "Order SLB-XXXX". */
+  effect: string;
+  confirm: string;
+  destructive?: boolean;
+};
+
+/** What an admin can do next, by the order's current status. */
+const NEXT_ACTIONS: Partial<Record<OrderStatus, OrderAction[]>> = {
+  Pending: [
+    {
+      status: "Confirmed",
+      label: "Accept order",
+      icon: Check,
+      question: "Accept this order?",
+      effect: "will show as confirmed.",
+      confirm: "Yes, accept",
+    },
+    {
+      status: "Cancelled",
+      label: "Reject order",
+      icon: X,
+      question: "Reject this order?",
+      effect: "will be cancelled.",
+      confirm: "Yes, reject",
+      destructive: true,
+    },
+  ],
+  Confirmed: [
+    {
+      status: "Shipped",
+      label: "Mark as shipped",
+      icon: Truck,
+      question: "Mark this order as shipped?",
+      effect: "will show as shipped.",
+      confirm: "Yes, it has shipped",
+    },
+  ],
+  Shipped: [
+    {
+      status: "Delivered",
+      label: "Mark as delivered",
+      icon: PackageCheck,
+      question: "Mark this order as delivered?",
+      effect: "will show as delivered. You can't change it after this.",
+      confirm: "Yes, it was delivered",
+    },
+  ],
+};
+
 function OrderActionsCell({
   order,
-  onAccept,
-  onIgnore,
+  onUpdateStatus,
 }: {
   order: AdminOrder;
-  onAccept?: (order: AdminOrder) => void | Promise<void>;
-  onIgnore?: (order: AdminOrder) => void | Promise<void>;
+  onUpdateStatus: UpdateStatus;
 }) {
-  const [confirmAction, setConfirmAction] = useState<
-    "accept" | "reject" | null
-  >(null);
+  // Kept while the dialog closes, so its text doesn't change or disappear.
+  const [action, setAction] = useState<OrderAction | null>(null);
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const isPending = order.status === "Pending";
+  const actions = NEXT_ACTIONS[order.status] ?? [];
 
   const handleConfirm = async () => {
+    if (!action) {
+      return;
+    }
+
     setBusy(true);
 
     try {
-      if (confirmAction === "accept") {
-        await onAccept?.(order);
-      } else if (confirmAction === "reject") {
-        await onIgnore?.(order);
-      }
+      await onUpdateStatus(order, action.status);
     } finally {
       setBusy(false);
-      setConfirmAction(null);
+      setOpen(false);
     }
   };
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="ml-auto">
-            <MoreVertical className="size-4" />
-            <span className="sr-only">Open actions</span>
-          </Button>
-        </DropdownMenuTrigger>
+      {actions.length > 0 ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" className="ml-auto">
+              <MoreVertical className="size-4" />
+              <span className="sr-only">
+                Open actions for {order.orderNumber}
+              </span>
+            </Button>
+          </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={!isPending}
-            className="text-xs"
-            onClick={() => setConfirmAction("accept")}
-          >
-            <Check />
-            Accept order
-          </DropdownMenuItem>
-
-          <DropdownMenuItem
-            disabled={!isPending}
-            variant="destructive"
-            className="text-xs"
-            onClick={() => setConfirmAction("reject")}
-          >
-            <X />
-            Reject order
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          <DropdownMenuContent align="end" className="min-w-40">
+            {actions.map((item) => (
+              <DropdownMenuItem
+                key={item.status}
+                variant={item.destructive ? "destructive" : "default"}
+                className="text-xs"
+                onClick={() => {
+                  setAction(item);
+                  setOpen(true);
+                }}
+              >
+                <item.icon />
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <span className="text-slate-500">Done</span>
+      )}
 
       <AlertDialog
-        open={confirmAction !== null}
-        onOpenChange={(open) => !open && !busy && setConfirmAction(null)}
+        open={open}
+        onOpenChange={(next) => !next && !busy && setOpen(false)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {confirmAction === "accept"
-                ? "Accept this order?"
-                : "Reject this order?"}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{action?.question}</AlertDialogTitle>
             <AlertDialogDescription>
-              {confirmAction === "accept"
-                ? `Are you sure you want to accept order ${order.orderNumber}? The customer and vendor will see it as confirmed.`
-                : `Are you sure you want to reject order ${order.orderNumber}? This cancels the order.`}
+              Order {order.orderNumber} {action?.effect} The customer and vendor
+              will be notified.
             </AlertDialogDescription>
           </AlertDialogHeader>
 
@@ -181,12 +233,12 @@ function OrderActionsCell({
               }}
               disabled={busy}
               className={cn(
-                confirmAction === "reject" &&
+                action?.destructive &&
                   "bg-red-600 text-white hover:bg-red-600/90",
               )}
             >
               {busy && <Loader2 className="size-3.5 animate-spin" />}
-              Yes, {confirmAction === "accept" ? "accept" : "reject"}
+              {action?.confirm}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -195,16 +247,16 @@ function OrderActionsCell({
   );
 }
 
+type UpdateStatus = (order: AdminOrder, status: OrderStatus) => Promise<void>;
+
 interface OrdersDataTableProps {
   orders: AdminOrder[];
-  onAccept?: (order: AdminOrder) => void | Promise<void>;
-  onIgnore?: (order: AdminOrder) => void | Promise<void>;
+  onUpdateStatus: UpdateStatus;
 }
 
 export function OrdersDataTable({
   orders,
-  onAccept,
-  onIgnore,
+  onUpdateStatus,
 }: OrdersDataTableProps) {
   const [sorting, setSorting] = useState<SortingState>([
     { id: "createdAt", desc: true },
@@ -320,13 +372,12 @@ export function OrdersDataTable({
         cell: ({ row }) => (
           <OrderActionsCell
             order={row.original}
-            onAccept={onAccept}
-            onIgnore={onIgnore}
+            onUpdateStatus={onUpdateStatus}
           />
         ),
       },
     ],
-    [onAccept, onIgnore],
+    [onUpdateStatus],
   );
 
   const table = useReactTable({
