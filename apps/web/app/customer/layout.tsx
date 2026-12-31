@@ -25,6 +25,7 @@ export default function CustomerLayout({ children }: { children: ReactNode }) {
         navItems={NAV_ITEMS}
         title="Customer Portal"
         headerActions={<CartHeaderButton />}
+        notificationsUrl="/customer/notifications"
       >
         {children}
       </DashboardLayout>

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { Bell } from "lucide-react";
 
 import {
   SidebarInset,
@@ -11,8 +12,12 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppSidebar, type DashboardNavItem } from "./AppSidebar";
 import { NotificationBell } from "./notifications/NotificationBell";
-import { NotificationsProvider } from "./notifications/NotificationsProvider";
+import {
+  NotificationsProvider,
+  useNotifications,
+} from "./notifications/NotificationsProvider";
 import { useAuthGuard, type RoleName } from "@/lib/auth/auth-guard";
+import type { User } from "@/types/auth";
 
 interface DashboardLayoutProps {
   allowedRoles: RoleName[];
@@ -54,7 +59,11 @@ export function DashboardLayout({
     <SidebarProvider
       style={{ "--sidebar-width": "14rem" } as React.CSSProperties}
     >
-      <AppSidebar navItems={navItems} user={user} />
+      {notificationsUrl ? (
+        <SidebarWithNotifications navItems={navItems} user={user} />
+      ) : (
+        <AppSidebar navItems={navItems} user={user} />
+      )}
 
       <SidebarInset>
         <header className="flex h-14 shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-4 shadow-sm">
@@ -81,5 +90,32 @@ export function DashboardLayout({
     </NotificationsProvider>
   ) : (
     layout
+  );
+}
+
+/** The Notifications item is the same everywhere, so it is added here. */
+function SidebarWithNotifications({
+  navItems,
+  user,
+}: {
+  navItems: DashboardNavItem[];
+  user: User;
+}) {
+  const { unreadCount, pageUrl } = useNotifications();
+
+  return (
+    <AppSidebar
+      navItems={[
+        ...navItems,
+        {
+          title: "Notifications",
+          url: pageUrl,
+          icon: Bell,
+          badge: unreadCount,
+          badgeKind: "unread",
+        },
+      ]}
+      user={user}
+    />
   );
 }

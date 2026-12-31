@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -18,13 +19,13 @@ import {
   type AppNotification,
 } from "@/services/notification.service";
 
-const POLL_MS = 30_000;
+const POLL_MS = 60_000;
+const UNDO_MS = 5_000;
+
+type ListChange = (items: AppNotification[]) => AppNotification[];
 
 type NotificationsValue = {
-  /** The latest ten. Null while loading for the first time. */
-  items: AppNotification[] | null;
   unreadCount: number;
-  failed: boolean;
   /**
    * Id of the newest one. Pages put it in an effect's dependencies to reload
    * when something new happens, e.g. a country was approved.
@@ -32,13 +33,33 @@ type NotificationsValue = {
   latestId: string | null;
   /** The full notifications page for this role. */
   pageUrl: string;
-  refresh: () => void;
-  markRead: (notification: AppNotification) => Promise<void>;
-  /** Resolves to false when it failed. */
-  markAllRead: () => Promise<boolean>;
+  /** Deleted, but still able to come back with Undo. */
+  hiddenIds: ReadonlySet<string>;
+  /** `quiet`: don't report a failure, for when a row is just opened. */
+  setRead: (
+    notification: AppNotification,
+    read: boolean,
+    options?: { quiet?: boolean },
+  ) => Promise<void>;
+  markAllRead: () => Promise<void>;
+  remove: (notification: AppNotification) => void;
+  /** Keeps a list in step with what is read or deleted elsewhere. */
+  trackList: (apply: (change: ListChange) => void) => () => void;
 };
 
 const NotificationsContext = createContext<NotificationsValue | null>(null);
+
+function reportFailure(title: string, error: unknown) {
+  toast.error(title, {
+    description:
+      error instanceof Error ? error.message : "Something went wrong.",
+  });
+}
+
+const withReadAt =
+  (id: string, readAt: string | null): ListChange =>
+  (items) =>
+    items.map((item) => (item.id === id ? { ...item, readAt } : item));
 
 export function NotificationsProvider({
   pageUrl,
@@ -47,14 +68,18 @@ export function NotificationsProvider({
   pageUrl: string;
   children: ReactNode;
 }) {
-  const [items, setItems] = useState<AppNotification[] | null>(null);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [failed, setFailed] = useState(false);
-  // Only the newest request may change the state, so a slow poll can't bring
+  /** Unread according to the API, so including the hidden ones. */
+  const [apiUnread, setApiUnread] = useState(0);
+  const [latestId, setLatestId] = useState<string | null>(null);
+  const [hidden, setHidden] = useState<AppNotification[]>([]);
+  const lists = useRef(new Set<(change: ListChange) => void>());
+  /** Deletes waiting for Undo to run out, by notification id. */
+  const waiting = useRef(new Map<string, () => void>());
+  // Only the newest request may change the count, so a slow poll can't bring
   // back the unread mark of something that was just read.
   const requestNo = useRef(0);
 
-  const refresh = useCallback(() => {
+  const refreshCount = useCallback(() => {
     const accessToken = authStorage.getAccessToken();
 
     if (!accessToken) {
@@ -64,86 +89,188 @@ export function NotificationsProvider({
     const current = ++requestNo.current;
 
     notificationService
-      .list(accessToken)
-      .then((page) => {
+      .getUnreadCount(accessToken)
+      .then((data) => {
         if (current === requestNo.current) {
-          setItems(page.items);
-          setUnreadCount(page.unreadCount);
-          setFailed(false);
+          setApiUnread(data.unreadCount);
+          setLatestId(data.latestId);
         }
       })
       .catch(() => {
         // Quiet: the next poll tries again.
-        if (current === requestNo.current) {
-          setFailed(true);
-        }
       });
   }, []);
 
-  usePolling(refresh, POLL_MS);
+  usePolling(refreshCount, POLL_MS);
 
-  const markRead = useCallback(
-    async (notification: AppNotification) => {
+  const changeLists = useCallback((change: ListChange) => {
+    lists.current.forEach((apply) => apply(change));
+    setHidden(change);
+  }, []);
+
+  const changeCount = useCallback((by: number) => {
+    requestNo.current++;
+    setApiUnread((count) => Math.max(0, count + by));
+  }, []);
+
+  const trackList = useCallback((apply: (change: ListChange) => void) => {
+    lists.current.add(apply);
+
+    return () => {
+      lists.current.delete(apply);
+    };
+  }, []);
+
+  const setRead = useCallback<NotificationsValue["setRead"]>(
+    async (notification, read, { quiet = false } = {}) => {
       const accessToken = authStorage.getAccessToken();
 
-      if (notification.readAt || !accessToken) {
+      if (!accessToken || !!notification.readAt === read) {
         return;
       }
 
-      requestNo.current++;
-      setUnreadCount((count) => Math.max(0, count - 1));
-      setItems(
-        (previous) =>
-          previous?.map((item) =>
-            item.id === notification.id
-              ? { ...item, readAt: new Date().toISOString() }
-              : item,
-          ) ?? null,
+      const change = withReadAt(
+        notification.id,
+        read ? new Date().toISOString() : null,
       );
 
+      changeLists(change);
+      changeCount(read ? -1 : 1);
+
       try {
-        await notificationService.markRead(notification.id, accessToken);
-      } catch {
-        // Not worth interrupting for; the refresh shows the real state.
+        await notificationService.setRead(notification.id, read, accessToken);
+        // Again, for a list that loaded just before this was saved.
+        changeLists(change);
+      } catch (error) {
+        changeLists(withReadAt(notification.id, notification.readAt));
+
+        if (!quiet) {
+          reportFailure("Couldn't update the notification", error);
+        }
       }
 
-      refresh();
+      refreshCount();
     },
-    [refresh],
+    [changeCount, changeLists, refreshCount],
   );
 
   const markAllRead = useCallback(async () => {
     const accessToken = authStorage.getAccessToken();
 
     if (!accessToken) {
-      return false;
+      return;
     }
 
     try {
       await notificationService.markAllRead(accessToken);
-      refresh();
-      return true;
+
+      const readAt = new Date().toISOString();
+
+      changeLists((items) =>
+        items.map((item) => (item.readAt ? item : { ...item, readAt })),
+      );
+      setApiUnread(0);
     } catch (error) {
-      toast.error("Couldn't mark them as read", {
-        description:
-          error instanceof Error ? error.message : "Something went wrong.",
-      });
-      return false;
+      reportFailure("Couldn't mark them as read", error);
     }
-  }, [refresh]);
+
+    refreshCount();
+  }, [changeLists, refreshCount]);
+
+  const remove = useCallback(
+    (notification: AppNotification) => {
+      const { id } = notification;
+      const accessToken = authStorage.getAccessToken();
+
+      if (!accessToken || waiting.current.has(id)) {
+        return;
+      }
+
+      const show = () =>
+        setHidden((items) => items.filter((item) => item.id !== id));
+
+      const finish = () => {
+        if (!waiting.current.delete(id)) {
+          return;
+        }
+
+        notificationService
+          .remove(id, accessToken)
+          .then(() => {
+            lists.current.forEach((apply) =>
+              apply((items) => items.filter((item) => item.id !== id)),
+            );
+            refreshCount();
+          })
+          .catch((error) =>
+            reportFailure("Couldn't delete the notification", error),
+          )
+          .finally(show);
+      };
+
+      waiting.current.set(id, finish);
+      setHidden((items) => [...items, notification]);
+
+      toast("Notification deleted", {
+        id: `deleted-${id}`,
+        duration: UNDO_MS,
+        action: {
+          label: "Undo",
+          onClick: () => {
+            waiting.current.delete(id);
+            show();
+          },
+        },
+        onAutoClose: finish,
+        onDismiss: finish,
+      });
+    },
+    [refreshCount],
+  );
+
+  // Leaving is not undoing: finish the deletes that are still waiting.
+  useEffect(() => {
+    const deletes = waiting.current;
+
+    const finishAll = () => {
+      for (const [id, finish] of [...deletes]) {
+        finish();
+        toast.dismiss(`deleted-${id}`);
+      }
+    };
+
+    window.addEventListener("pagehide", finishAll);
+
+    return () => {
+      window.removeEventListener("pagehide", finishAll);
+      finishAll();
+    };
+  }, []);
 
   const value = useMemo(
     () => ({
-      items,
-      unreadCount,
-      failed,
-      latestId: items?.[0]?.id ?? null,
+      unreadCount: Math.max(
+        0,
+        apiUnread - hidden.filter((item) => !item.readAt).length,
+      ),
+      latestId,
       pageUrl,
-      refresh,
-      markRead,
+      hiddenIds: new Set(hidden.map((item) => item.id)),
+      setRead,
       markAllRead,
+      remove,
+      trackList,
     }),
-    [items, unreadCount, failed, pageUrl, refresh, markRead, markAllRead],
+    [
+      apiUnread,
+      hidden,
+      latestId,
+      pageUrl,
+      setRead,
+      markAllRead,
+      remove,
+      trackList,
+    ],
   );
 
   return (

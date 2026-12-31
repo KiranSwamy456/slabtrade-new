@@ -31,14 +31,17 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { authStorage } from "@/lib/auth/auth-storage";
+import { cn } from "@/lib/utils";
 import type { User } from "@/types/auth";
 
 export interface DashboardNavItem {
   title: string;
   url: string;
   icon: LucideIcon;
-  /** Things waiting here; hidden at zero. */
+  /** A count beside the title; hidden at zero. */
   badge?: number;
+  /** What the count is. Pending work stands out more than unread news. */
+  badgeKind?: "pending" | "unread";
 }
 
 interface AppSidebarProps {
@@ -135,9 +138,19 @@ export function AppSidebar({ navItems, user }: AppSidebarProps) {
                     </Link>
                   </SidebarMenuButton>
                   {!!item.badge && (
-                    <SidebarMenuBadge className="top-2! right-2 rounded-full bg-amber-100 px-1.5 font-semibold text-amber-900!">
+                    <SidebarMenuBadge
+                      className={cn(
+                        "top-2! right-2 rounded-full px-1.5 font-semibold",
+                        item.badgeKind === "unread"
+                          ? "bg-primary/10 text-primary!"
+                          : "bg-amber-100 text-amber-900!",
+                      )}
+                    >
                       {item.badge > 99 ? "99+" : item.badge}
-                      <span className="sr-only"> pending</span>
+                      <span className="sr-only">
+                        {" "}
+                        {item.badgeKind ?? "pending"}
+                      </span>
                     </SidebarMenuBadge>
                   )}
                 </SidebarMenuItem>
