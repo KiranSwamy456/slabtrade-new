@@ -7,7 +7,6 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -178,11 +177,33 @@ function countLots(
   return { counts, total };
 }
 
+/**
+ * A lot's option in the Material dropdown. Some names, like "Black", exist in
+ * more than one sub-product, so until one is picked it is part of the option.
+ */
+const materialOption = (listing: MarketplaceSlabListing, product: string) => {
+  if (!listing.product) {
+    return "";
+  }
+
+  return product
+    ? listing.materialName
+    : `${listing.materialName} · ${listing.product}`;
+};
+
 const ALL_PORTS: readonly string[] = Object.values(COUNTRY_PORTS).flat();
 
 /** Every port belongs to one country, so a port is enough to know it. */
 const countryOfPort = (port: string): Country | "" =>
   COUNTRIES.find((country) => isOneOf(port, COUNTRY_PORTS[country])) ?? "";
+
+const ALL_PRODUCTS: readonly string[] = Object.values(PRODUCT_CATALOG).flat();
+
+/** Every sub-product belongs to one product, as ports do to countries. */
+const categoryOfProduct = (product: string): ProductCategory | "" =>
+  PRODUCT_CATEGORIES.find((category) =>
+    isOneOf(product, PRODUCT_CATALOG[category]),
+  ) ?? "";
 
 const COLOR_BADGE_STYLES: Record<
   MarketplaceSlabListing["colorCategory"],
@@ -766,28 +787,40 @@ function QuickView({ listing }: { listing: MarketplaceSlabListing }) {
 }
 
 const FILTER_TRIGGER_CLASS =
-  "h-9 w-full rounded-xl border-transparent bg-white/85 pr-3 text-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-colors duration-150 hover:bg-white hover:ring-primary/25 data-[state=open]:bg-white data-[state=open]:ring-2 data-[state=open]:ring-primary/40 lg:w-48";
+  "h-9 w-full rounded-xl border-transparent bg-white/85 pr-3 text-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-colors duration-150 hover:bg-white hover:ring-primary/25 data-[state=open]:bg-white data-[state=open]:ring-2 data-[state=open]:ring-primary/40 min-[1400px]:w-60";
 
 /** A filter in use: stands out, and its text stops before the ×. */
 const FILTER_ACTIVE_CLASS =
   "bg-white font-medium ring-primary/40 [&>span]:mr-6";
 
+type LotTotals = ReturnType<typeof countLots>;
+
 /**
- * A compact dropdown with its label shown inside the left edge. The label
- * also gives the dropdown its accessible name ("Country", not "All").
+ * A compact filter dropdown with its label shown inside the left edge. The
+ * label also gives the dropdown its accessible name ("Country", not "All").
  * A chosen filter gets a × to clear it, kept outside the label so it isn't
  * read as part of that name.
  */
-function InlineFilter({
+function FilterDropdown({
   label,
-  active,
-  onClear,
-  children,
+  plural,
+  value,
+  options,
+  lots,
+  onChange,
+  className,
 }: {
   label: string;
-  active: boolean;
-  onClear: () => void;
-  children: ReactNode;
+  /** For "All countries" and "Search countries...". */
+  plural: string;
+  value: string;
+  options: readonly string[];
+  /** Left out while the lots load. */
+  lots?: LotTotals;
+  /** Called with "" when the filter is cleared. */
+  onChange: (value: string) => void;
+  /** Left padding that makes room for the label. */
+  className: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -797,16 +830,30 @@ function InlineFilter({
         <span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-xs font-medium text-slate-400">
           {label}
         </span>
-        {children}
+        <SearchableSelect
+          value={value}
+          onValueChange={onChange}
+          options={options}
+          counts={lots?.counts}
+          allLabel={`All ${plural}`}
+          allCount={lots?.total}
+          placeholder="All"
+          searchPlaceholder={`Search ${plural}...`}
+          className={cn(
+            FILTER_TRIGGER_CLASS,
+            className,
+            value && FILTER_ACTIVE_CLASS,
+          )}
+        />
       </Label>
-      {active && (
+      {value && (
         <Button
           variant="ghost"
           size="icon-xs"
           aria-label={`Clear ${label.toLowerCase()} filter`}
           className="absolute top-1/2 right-8 -translate-y-1/2 rounded-full text-slate-500 hover:text-slate-900"
           onClick={() => {
-            onClear();
+            onChange("");
             // The × goes away, so the focus moves to the dropdown.
             ref.current
               ?.querySelector<HTMLElement>("[role=combobox]")
@@ -852,12 +899,10 @@ export default function BrowseSlabsPage() {
   const handleProductSelection = (selection: ProductSelection) =>
     setFilters((previous) => ({ ...previous, ...selection }));
 
+  // Picking a step clears the steps below it, even when it was already picked,
+  // so the slabs always match the number next to the option.
   const setCountry = (country: Country | "") =>
-    setFilters((previous) => ({
-      ...previous,
-      country,
-      portOfLoading: country === previous.country ? previous.portOfLoading : "",
-    }));
+    setFilters((previous) => ({ ...previous, country, portOfLoading: "" }));
 
   const setPort = (port: string) =>
     setFilters((previous) => ({
@@ -869,10 +914,26 @@ export default function BrowseSlabsPage() {
   const setFinish = (finish: Finish | "") =>
     setFilters((previous) => ({ ...previous, finish }));
 
+  const setCategory = (productCategory: ProductCategory | "") =>
+    handleProductSelection({ productCategory, product: "", material: "" });
+
+  const setProduct = (product: string) =>
+    handleProductSelection({
+      productCategory: product
+        ? categoryOfProduct(product)
+        : filters.productCategory,
+      product,
+      material: "",
+    });
+
   // Each dropdown counts the lots that match all the *other* filters, so the
   // number next to an option is how many slabs picking it will show.
-  const dropdownLots = useMemo(
-    () => ({
+  const dropdownLots = useMemo(() => {
+    if (loading) {
+      return undefined;
+    }
+
+    return {
       // Picking a country clears the port, so the port is left out here too.
       country: countLots(
         listings,
@@ -889,16 +950,56 @@ export default function BrowseSlabsPage() {
         { ...filters, finish: "" },
         (listing) => listing.finish,
       ),
-    }),
-    [listings, filters],
-  );
+      // The same goes for a product and the steps below it.
+      category: countLots(
+        listings,
+        { ...filters, productCategory: "", product: "", material: "" },
+        (listing) => listing.productCategory,
+      ),
+      product: countLots(
+        listings,
+        { ...filters, product: "", material: "" },
+        (listing) => listing.product,
+      ),
+      material: countLots(listings, { ...filters, material: "" }, (listing) =>
+        materialOption(listing, filters.product),
+      ),
+    };
+  }, [listings, filters, loading]);
 
   // With no country picked, only ports that have lots: all 53 is too many.
   const portOptions = filters.country
     ? COUNTRY_PORTS[filters.country]
-    : loading
-      ? ALL_PORTS
-      : ALL_PORTS.filter((port) => dropdownLots.port.counts[port]);
+    : dropdownLots
+      ? ALL_PORTS.filter((port) => dropdownLots.port.counts[port])
+      : ALL_PORTS;
+
+  // The catalog has hundreds of materials, so only those that have lots.
+  const materialOptions = [
+    ...new Set([
+      ...Object.keys(dropdownLots?.material.counts ?? {}),
+      ...(filters.material ? [filters.material] : []),
+    ]),
+  ].sort((a, b) => a.localeCompare(b));
+
+  const setMaterial = (option: string) => {
+    if (!option || filters.product) {
+      setFilters((previous) => ({ ...previous, material: option }));
+      return;
+    }
+
+    const listing = listings.find(
+      (candidate) => materialOption(candidate, "") === option,
+    );
+
+    if (listing?.product) {
+      handleProductSelection({
+        productCategory: categoryOfProduct(listing.product),
+        product: listing.product,
+        material: listing.materialName,
+      });
+    }
+  };
 
   // Lot counts for the product menu, from lots that match the other filters,
   // so each number is what the buyer would see after picking it.
@@ -1102,114 +1203,114 @@ export default function BrowseSlabsPage() {
           />
         </div>
 
-        <div className="relative flex flex-col gap-3 p-3 sm:p-4 lg:flex-row lg:items-center">
+        <div className="relative flex flex-col gap-3 p-3 sm:p-4 min-[1400px]:flex-row min-[1400px]:items-center">
           <SelectionPath
             value={productSelection}
             onChange={handleProductSelection}
           />
 
-          <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 lg:ml-auto lg:flex lg:items-center">
-            <InlineFilter
+          <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 min-[1400px]:ml-auto min-[1400px]:flex min-[1400px]:items-center">
+            <FilterDropdown
               label="Country"
-              active={!!filters.country}
-              onClear={() => setCountry("")}
-            >
-              <SearchableSelect
-                value={filters.country}
-                onValueChange={(value) => setCountry(value as Country | "")}
-                options={COUNTRIES}
-                counts={loading ? undefined : dropdownLots.country.counts}
-                allLabel="All countries"
-                allCount={loading ? undefined : dropdownLots.country.total}
-                placeholder="All"
-                searchPlaceholder="Search countries..."
-                className={cn(
-                  FILTER_TRIGGER_CLASS,
-                  "pl-[4.25rem]",
-                  filters.country && FILTER_ACTIVE_CLASS,
-                )}
-              />
-            </InlineFilter>
-
-            <InlineFilter
+              plural="countries"
+              value={filters.country}
+              options={COUNTRIES}
+              lots={dropdownLots?.country}
+              onChange={(value) => setCountry(value as Country | "")}
+              className="pl-[4.25rem]"
+            />
+            <FilterDropdown
               label="Port"
-              active={!!filters.portOfLoading}
-              onClear={() => setPort("")}
-            >
-              <SearchableSelect
-                value={filters.portOfLoading}
-                onValueChange={setPort}
-                options={portOptions}
-                counts={loading ? undefined : dropdownLots.port.counts}
-                allLabel="All ports"
-                allCount={loading ? undefined : dropdownLots.port.total}
-                placeholder="All"
-                searchPlaceholder="Search ports..."
-                className={cn(
-                  FILTER_TRIGGER_CLASS,
-                  "pl-12",
-                  filters.portOfLoading && FILTER_ACTIVE_CLASS,
-                )}
-              />
-            </InlineFilter>
-
-            <InlineFilter
+              plural="ports"
+              value={filters.portOfLoading}
+              options={portOptions}
+              lots={dropdownLots?.port}
+              onChange={setPort}
+              className="pl-12"
+            />
+            <FilterDropdown
               label="Finish"
-              active={!!filters.finish}
-              onClear={() => setFinish("")}
-            >
-              <SearchableSelect
-                value={filters.finish}
-                onValueChange={(value) => setFinish(value as Finish | "")}
-                options={FINISHES}
-                counts={loading ? undefined : dropdownLots.finish.counts}
-                allLabel="All finishes"
-                allCount={loading ? undefined : dropdownLots.finish.total}
-                placeholder="All"
-                searchPlaceholder="Search finishes..."
-                className={cn(
-                  FILTER_TRIGGER_CLASS,
-                  "pl-14",
-                  filters.finish && FILTER_ACTIVE_CLASS,
-                )}
-              />
-            </InlineFilter>
+              plural="finishes"
+              value={filters.finish}
+              options={FINISHES}
+              lots={dropdownLots?.finish}
+              onChange={(value) => setFinish(value as Finish | "")}
+              className="pl-14"
+            />
           </div>
         </div>
 
-        <div className="relative flex flex-col gap-2 rounded-b-2xl border-t border-primary/10 bg-white/55 px-3 py-2 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <span aria-live="polite">
-            {loading ? (
-              "Loading lots…"
-            ) : hasFilters ? (
-              <>
-                Showing{" "}
-                <strong className="font-semibold text-slate-800">
-                  {filteredListings.length}
-                </strong>{" "}
-                of {listings.length} {listings.length === 1 ? "lot" : "lots"}
-              </>
-            ) : (
-              <>
-                <strong className="font-semibold text-slate-800">
-                  {listings.length}
-                </strong>{" "}
-                {listings.length === 1 ? "lot" : "lots"} available
-              </>
-            )}
-          </span>
+        {/* Product → sub-product → material, under the filters above. On
+            small screens the count moves below the dropdowns. */}
+        <div className="relative flex flex-col gap-3 rounded-b-2xl border-t border-primary/10 bg-white/55 p-3 sm:px-4 min-[1400px]:flex-row min-[1400px]:items-center">
+          <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500 max-[1400px]:order-last min-[1400px]:justify-start">
+            <span aria-live="polite">
+              {loading ? (
+                "Loading lots…"
+              ) : hasFilters ? (
+                <>
+                  Showing{" "}
+                  <strong className="font-semibold text-slate-800">
+                    {filteredListings.length}
+                  </strong>{" "}
+                  of {listings.length} {listings.length === 1 ? "lot" : "lots"}
+                </>
+              ) : (
+                <>
+                  <strong className="font-semibold text-slate-800">
+                    {listings.length}
+                  </strong>{" "}
+                  {listings.length === 1 ? "lot" : "lots"} available
+                </>
+              )}
+            </span>
 
-          {hasFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 self-end rounded-lg text-xs sm:self-auto"
-              onClick={clearAllFilters}
-            >
-              <X className="size-3.5" />
-              Clear all filters
-            </Button>
-          )}
+            {hasFilters && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 rounded-lg text-xs"
+                onClick={clearAllFilters}
+              >
+                <X className="size-3.5" />
+                Clear all filters
+              </Button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 min-[1400px]:ml-auto min-[1400px]:flex min-[1400px]:items-center">
+            <FilterDropdown
+              label="Product"
+              plural="products"
+              value={filters.productCategory}
+              options={PRODUCT_CATEGORIES}
+              lots={dropdownLots?.category}
+              onChange={(value) => setCategory(value as ProductCategory | "")}
+              className="pl-[4.25rem]"
+            />
+            <FilterDropdown
+              label="Sub-product"
+              plural="sub-products"
+              value={filters.product}
+              options={
+                filters.productCategory
+                  ? PRODUCT_CATALOG[filters.productCategory]
+                  : ALL_PRODUCTS
+              }
+              lots={dropdownLots?.product}
+              onChange={setProduct}
+              className="pl-[6.25rem]"
+            />
+            <FilterDropdown
+              label="Material"
+              plural="materials"
+              value={filters.material}
+              options={materialOptions}
+              lots={dropdownLots?.material}
+              onChange={setMaterial}
+              className="pl-[4.25rem]"
+            />
+          </div>
         </div>
       </Card>
 

@@ -1253,7 +1253,7 @@ export function SelectionPath({ value, onChange }: SelectionPathProps) {
           <span className="font-medium text-slate-800">All products</span>
           <span className="hidden text-slate-500 sm:inline">
             {" "}
-            · pick a product above to narrow down
+            · pick a product to narrow down
           </span>
         </span>
       </p>
@@ -1286,7 +1286,7 @@ export function SelectionPath({ value, onChange }: SelectionPathProps) {
     <div className="flex min-h-9 min-w-0 items-center gap-1 rounded-xl bg-primary/[0.07] py-1 pr-1 pl-3 ring-1 ring-primary/15 duration-150 animate-in fade-in-0">
       <nav
         aria-label="Selected product"
-        className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5 text-sm sm:flex-nowrap"
+        className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5 text-sm"
       >
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1;
