@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowLeft, ArrowRight, MapPin, Sparkles } from "lucide-react";
 import { notFound, useParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { SiteChrome } from "@/components/site/SiteChrome";
 import { fadeUp } from "@/components/site/enter";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
@@ -98,7 +99,8 @@ export default function ProductDetailPage() {
             {gallery.length > 1 ? (
               <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
                 {gallery.map((src, index) => (
-                  <button
+                  <Button
+                    variant="unstyled"
                     key={src}
                     type="button"
                     onClick={() => setActiveImage(index)}
@@ -110,7 +112,7 @@ export default function ProductDetailPage() {
                     }`}
                   >
                     <OptimizedImage src={src} alt="" sizes="80px" quality={70} className="object-cover" />
-                  </button>
+                  </Button>
                 ))}
               </div>
             ) : null}

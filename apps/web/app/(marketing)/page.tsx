@@ -27,6 +27,8 @@ import {
   testimonials,
   trustPoints,
 } from "@/lib/products";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { LogoMark } from "@/components/site/MarketingLogo";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { HeroBackgroundImage, OptimizedImage, SIZE_PRESETS } from "@/components/site/OptimizedImage";
@@ -163,39 +165,41 @@ export default function Home() {
         style={{ scaleX: progressScaleX }}
       />
 
-      <nav className="absolute top-0 right-0 left-0 z-30 px-4 pt-4 lg:px-8">
-        <div className="glass-nav mx-auto flex h-[4.25rem] max-w-[1440px] items-center justify-between rounded-2xl px-5 lg:px-8">
-          <a href="#home" className="group flex items-center gap-3" onClick={closeMenu}>
-            <LogoMark className="h-9 w-9 ring-1 ring-white/20" />
-            <span className="font-serif text-xl tracking-[-0.04em] text-white">
-              slab<span className="text-[#6fc4bf]">trade</span>
-            </span>
-          </a>
-          <div className="hidden items-center gap-8 md:flex">
-            {navItems.map((item, index) => (
-              <a
-                key={item.label}
-                href={item.href}
-                className={`text-sm font-medium transition-colors hover:text-[#6fc4bf] ${index === 0 ? "text-white" : "text-white/65"}`}
-              >
-                {item.label}
-              </a>
-            ))}
+      <Collapsible asChild open={menuOpen} onOpenChange={setMenuOpen}>
+        <nav className="absolute top-0 right-0 left-0 z-30 px-4 pt-4 lg:px-8">
+          <div className="glass-nav mx-auto flex h-[4.25rem] max-w-[1440px] items-center justify-between rounded-2xl px-5 lg:px-8">
+            <a href="#home" className="group flex items-center gap-3" onClick={closeMenu}>
+              <LogoMark className="h-9 w-9 ring-1 ring-white/20" />
+              <span className="font-serif text-xl tracking-[-0.04em] text-white">
+                slab<span className="text-[#6fc4bf]">trade</span>
+              </span>
+            </a>
+            <div className="hidden items-center gap-8 md:flex">
+              {navItems.map((item, index) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  className={`text-sm font-medium transition-colors hover:text-[#6fc4bf] ${index === 0 ? "text-white" : "text-white/65"}`}
+                >
+                  {item.label}
+                </a>
+              ))}
+            </div>
+            <div className="hidden items-center gap-3 md:flex">
+              <Link href="/login" className="rounded-2xl px-4 py-2.5 text-sm font-medium text-white/75 transition hover:bg-white/10 hover:text-white">
+                Sign in
+              </Link>
+              <Link href="/register" className="btn-soft !px-5 !py-2.5">
+                Sign up <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+            <CollapsibleTrigger asChild>
+              <Button variant="unstyled" type="button" aria-label="Open menu" className="text-white md:hidden">
+                {menuOpen ? <X /> : <Menu />}
+              </Button>
+            </CollapsibleTrigger>
           </div>
-          <div className="hidden items-center gap-3 md:flex">
-            <Link href="/login" className="rounded-2xl px-4 py-2.5 text-sm font-medium text-white/75 transition hover:bg-white/10 hover:text-white">
-              Sign in
-            </Link>
-            <Link href="/register" className="btn-soft !px-5 !py-2.5">
-              Sign up <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-          <button aria-label="Open menu" className="text-white md:hidden" onClick={() => setMenuOpen(!menuOpen)}>
-            {menuOpen ? <X /> : <Menu />}
-          </button>
-        </div>
-        {menuOpen && (
-          <div className="glass-nav mx-auto mt-2 max-w-[1440px] rounded-2xl p-3 md:hidden">
+          <CollapsibleContent className="glass-nav mx-auto mt-2 max-w-[1440px] rounded-2xl p-3 md:hidden">
             {navItems.map((item) => (
               <a key={item.label} href={item.href} onClick={closeMenu} className="block rounded-xl px-4 py-3 text-white/80 transition hover:bg-white/10 hover:pl-6">
                 {item.label}
@@ -204,9 +208,9 @@ export default function Home() {
             <Link href="/register" onClick={closeMenu} className="btn-soft mt-2 w-full">
               Sign up <ArrowRight className="h-4 w-4" />
             </Link>
-          </div>
-        )}
-      </nav>
+          </CollapsibleContent>
+        </nav>
+      </Collapsible>
 
       {/* Hero */}
       <section
@@ -478,18 +482,24 @@ export default function Home() {
                 Whether you&apos;re sourcing for a once-in-a-lifetime home or representing a quarry&apos;s finest work, slabtrade brings the right people together.
               </p>
               <div className="mt-9 flex flex-wrap gap-2">
-                <button
+                <Button
+                  variant="unstyled"
+                  type="button"
+                  aria-pressed={activeTab === "buyers"}
                   onClick={() => setActiveTab("buyers")}
                   className={`rounded-2xl px-5 py-3 text-sm font-semibold transition ${activeTab === "buyers" ? "bg-white text-[#083b40]" : "border border-white/20 text-white/70 hover:border-white/40"}`}
                 >
                   I&apos;m a buyer
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="unstyled"
+                  type="button"
+                  aria-pressed={activeTab === "sellers"}
                   onClick={() => setActiveTab("sellers")}
                   className={`rounded-2xl px-5 py-3 text-sm font-semibold transition ${activeTab === "sellers" ? "bg-white text-[#083b40]" : "border border-white/20 text-white/70 hover:border-white/40"}`}
                 >
                   I&apos;m a seller
-                </button>
+                </Button>
               </div>
             </motion.div>
 
@@ -592,8 +602,9 @@ export default function Home() {
               <div className="mt-8 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   {testimonials.map((item, index) => (
-                    <button
+                    <Button
                       key={item.name}
+                      variant="unstyled"
                       type="button"
                       aria-label={`Show testimonial ${index + 1}`}
                       onClick={() => testimonialApi?.scrollTo(index)}
@@ -647,19 +658,21 @@ export default function Home() {
       <MarketingFooter />
 
       {showTop && (
-        <motion.button
-          type="button"
-          aria-label="Back to top"
-          onClick={() => window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" })}
-          className="fixed right-6 bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0d5c63] text-white shadow-[0_16px_36px_-14px_rgba(13,92,99,.7)]"
-          initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          whileHover={reduceMotion ? undefined : { y: -3, scale: 1.06 }}
-          whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-          transition={{ type: "spring", stiffness: 400, damping: 22 }}
-        >
-          <ChevronUp className="h-5 w-5" />
-        </motion.button>
+        <Button asChild variant="unstyled">
+          <motion.button
+            type="button"
+            aria-label="Back to top"
+            onClick={() => window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" })}
+            className="fixed right-6 bottom-6 z-40 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0d5c63] text-white shadow-[0_16px_36px_-14px_rgba(13,92,99,.7)]"
+            initial={reduceMotion ? false : { opacity: 0, y: 16, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            whileHover={reduceMotion ? undefined : { y: -3, scale: 1.06 }}
+            whileTap={reduceMotion ? undefined : { scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 400, damping: 22 }}
+          >
+            <ChevronUp className="h-5 w-5" />
+          </motion.button>
+        </Button>
       )}
     </main>
   );

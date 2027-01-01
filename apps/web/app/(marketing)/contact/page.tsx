@@ -7,6 +7,9 @@ import { SiteChrome } from "@/components/site/SiteChrome";
 import { fadeUp } from "@/components/site/enter";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { PageTransition } from "@/components/site/PageTransition";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 const ADDRESS_QUERY = encodeURIComponent("3016 Polar Ln #208, Cedar Park, TX 78613, USA");
 
@@ -110,32 +113,35 @@ export default function ContactPage() {
               </div>
             ) : (
               <form onSubmit={submit} className="space-y-5">
-                {material ? <input type="hidden" name="material" value={material} /> : null}
-                <input
+                {material ? <Input type="hidden" name="material" value={material} /> : null}
+                <Input
                   required
                   name="name"
+                  aria-label="Your name"
                   placeholder="Your name"
-                  className="w-full rounded-xl border border-[#b7d0d3] bg-white/70 px-4 py-4 outline-none transition placeholder:text-[#5b6c74] focus:border-[#0d5c63] focus:ring-2 focus:ring-[#0d5c63]/15"
+                  className="h-auto rounded-xl border-[#b7d0d3] bg-white/70 px-4 py-4 placeholder:text-[#5b6c74] focus-visible:border-[#0d5c63] focus-visible:ring-2 focus-visible:ring-[#0d5c63]/15 md:text-base"
                 />
-                <input
+                <Input
                   required
                   type="email"
                   name="email"
+                  aria-label="Email address"
                   placeholder="Email address"
-                  className="w-full rounded-xl border border-[#b7d0d3] bg-white/70 px-4 py-4 outline-none transition placeholder:text-[#5b6c74] focus:border-[#0d5c63] focus:ring-2 focus:ring-[#0d5c63]/15"
+                  className="h-auto rounded-xl border-[#b7d0d3] bg-white/70 px-4 py-4 placeholder:text-[#5b6c74] focus-visible:border-[#0d5c63] focus-visible:ring-2 focus-visible:ring-[#0d5c63]/15 md:text-base"
                 />
-                <textarea
+                <Textarea
                   required
                   name="message"
+                  aria-label="Your message"
                   key={material || "blank"}
                   defaultValue={defaultMessage}
                   placeholder="What are you working on?"
                   rows={5}
-                  className="w-full resize-none rounded-xl border border-[#b7d0d3] bg-white/70 px-4 py-4 outline-none transition placeholder:text-[#5b6c74] focus:border-[#0d5c63] focus:ring-2 focus:ring-[#0d5c63]/15"
+                  className="field-sizing-fixed resize-none rounded-xl border-[#b7d0d3] bg-white/70 px-4 py-4 placeholder:text-[#5b6c74] focus-visible:border-[#0d5c63] focus-visible:ring-2 focus-visible:ring-[#0d5c63]/15 md:text-base"
                 />
-                <button disabled={loading} className="btn-primary mt-2 w-full justify-center disabled:opacity-60 sm:w-auto">
+                <Button type="submit" variant="unstyled" disabled={loading} className="btn-primary mt-2 w-full justify-center disabled:opacity-60 sm:w-auto">
                   {loading ? "Sending…" : "Send enquiry"} <ArrowRight className="h-4 w-4" />
-                </button>
+                </Button>
               </form>
             )}
           </motion.div>

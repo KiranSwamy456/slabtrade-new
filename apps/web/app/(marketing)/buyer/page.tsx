@@ -8,7 +8,47 @@ import { fadeUp } from "@/components/site/enter";
 import { MarketingFooter } from "@/components/site/MarketingFooter";
 import { PageTransition } from "@/components/site/PageTransition";
 import { ProductCard, ProductSkeleton } from "@/components/site/ProductCard";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { filterProducts, originOptions, products, toneOptions, typeOptions } from "@/lib/products";
+
+/** One filter dropdown; "all" switches it off. */
+function FilterSelect({
+  label,
+  allLabel,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  label: string;
+  allLabel: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+  /** Fixed width, so the row stays still when the choice changes. */
+  className: string;
+}) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger
+        aria-label={label}
+        className={cn("w-full rounded-2xl border-[#c5d8dc] bg-white py-3 pr-4 pl-5 focus-visible:border-[#0d5c63] focus-visible:ring-2 focus-visible:ring-[#0d5c63]/15 data-[size=default]:h-auto", className)}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="popper" align="start" className="rounded-2xl border-[#c5d8dc] bg-white text-[#101820]">
+        {[["all", allLabel], ...options.map((option) => [option, option])].map(([key, text]) => (
+          <SelectItem key={key} value={key!} className="rounded-xl py-2 pl-3 focus:bg-[#e7f5f4] focus:text-[#0d5c63]">
+            {text}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
 
 export default function BuyerPage() {
   const [query, setQuery] = useState("");
@@ -72,66 +112,51 @@ export default function BuyerPage() {
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-              <label className="relative min-w-[220px] flex-1">
+              <div className="relative min-w-[220px] flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#0d5c63]" />
-                <input
+                <Input
+                  aria-label="Search materials"
                   value={query}
                   onChange={(event) => startTransition(() => setQuery(event.target.value))}
                   placeholder="Search name, origin, tone…"
-                  className="w-full rounded-2xl border border-[#c5d8dc] bg-white px-10 py-3 text-sm outline-none transition focus:border-[#0d5c63] focus:ring-2 focus:ring-[#0d5c63]/15"
+                  className="h-auto rounded-2xl border-[#c5d8dc] bg-white px-10 py-3 text-sm placeholder:text-current/50 focus-visible:border-[#0d5c63] focus-visible:ring-2 focus-visible:ring-[#0d5c63]/15"
                 />
-              </label>
+              </div>
 
-              <select
+              <FilterSelect
+                label="Filter by origin"
+                className="sm:w-[166px]"
+                allLabel="All origins"
                 value={origin}
-                onChange={(event) => startTransition(() => setOrigin(event.target.value))}
-                className="rounded-2xl border border-[#c5d8dc] bg-white px-4 py-3 text-sm outline-none focus:border-[#0d5c63]"
-                aria-label="Filter by origin"
-              >
-                <option value="all">All origins</option>
-                {originOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-
-              <select
+                options={originOptions}
+                onChange={(value) => startTransition(() => setOrigin(value))}
+              />
+              <FilterSelect
+                label="Filter by tone"
+                className="sm:w-[176px]"
+                allLabel="All tones"
                 value={tone}
-                onChange={(event) => startTransition(() => setTone(event.target.value))}
-                className="rounded-2xl border border-[#c5d8dc] bg-white px-4 py-3 text-sm outline-none focus:border-[#0d5c63]"
-                aria-label="Filter by tone"
-              >
-                <option value="all">All tones</option>
-                {toneOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-
-              <select
+                options={toneOptions}
+                onChange={(value) => startTransition(() => setTone(value))}
+              />
+              <FilterSelect
+                label="Filter by type"
+                className="sm:w-[132px]"
+                allLabel="All types"
                 value={type}
-                onChange={(event) => startTransition(() => setType(event.target.value))}
-                className="rounded-2xl border border-[#c5d8dc] bg-white px-4 py-3 text-sm outline-none focus:border-[#0d5c63]"
-                aria-label="Filter by type"
-              >
-                <option value="all">All types</option>
-                {typeOptions.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
+                options={typeOptions}
+                onChange={(value) => startTransition(() => setType(value))}
+              />
 
               {hasFilters ? (
-                <button
+                <Button
+                  variant="unstyled"
                   type="button"
                   onClick={clearFilters}
                   className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#c5d8dc] bg-[#e7f5f4] px-4 py-3 text-sm font-semibold text-[#0d5c63]"
                 >
                   <X className="h-4 w-4" /> Clear
-                </button>
+                </Button>
               ) : (
                 <span className="hidden items-center gap-2 rounded-2xl border border-transparent px-4 py-3 text-sm text-[#5b6c74] lg:inline-flex">
                   <SlidersHorizontal className="h-4 w-4" /> Filters
@@ -148,9 +173,9 @@ export default function BuyerPage() {
               <p className="mx-auto mt-3 max-w-md text-sm text-[#5b6c74]">
                 Try another search term, or clear filters to see the full collection again.
               </p>
-              <button type="button" onClick={clearFilters} className="btn-primary mt-8">
+              <Button variant="unstyled" type="button" onClick={clearFilters} className="btn-primary mt-8">
                 Clear filters
-              </button>
+              </Button>
             </div>
           ) : (
             <div className={`grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-3 ${isPending ? "opacity-70" : ""}`}>
