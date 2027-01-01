@@ -64,6 +64,7 @@ import {
   materialKey,
   type LotCounts,
   type ProductSelection,
+  type SearchSlab,
 } from "@/components/dashboard/customer/ProductMegaMenu";
 import {
   COUNTRIES,
@@ -832,6 +833,8 @@ export default function BrowseSlabsPage() {
   // The quick view keeps its last slab while it slides closed.
   const [quickViewId, setQuickViewId] = useState<string | null>(null);
   const [quickViewOpen, setQuickViewOpen] = useState(false);
+  // What had the focus when the quick view opened: a card or the search box.
+  const quickViewOpener = useRef<HTMLElement | null>(null);
 
   const hasFilters = Object.values(filters).some(Boolean);
 
@@ -930,6 +933,43 @@ export default function BrowseSlabsPage() {
 
     return counts;
   }, [listings, filters.country, filters.portOfLoading, filters.finish]);
+
+  // The search box looks through every lot, whatever product is picked, as
+  // its suggestions do. The other filters still apply.
+  const searchSlabs = useMemo<SearchSlab[]>(() => {
+    const otherFilters: BrowseFilters = {
+      ...EMPTY_FILTERS,
+      country: filters.country,
+      portOfLoading: filters.portOfLoading,
+      finish: filters.finish,
+    };
+
+    return listings.map((listing) => ({
+      id: listing.id,
+      name: listing.materialName,
+      details: [
+        listing.product,
+        listing.finish,
+        [listing.portOfLoading, listing.country].filter(Boolean).join(", "),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      price: formatPrice(listing.unitPrice),
+      imageUrl: listing.images[0]
+        ? getSlabImageUrl(listing.images[0])
+        : undefined,
+      filteredOut: !matchesFilters(listing, otherFilters),
+    }));
+  }, [listings, filters.country, filters.portOfLoading, filters.finish]);
+
+  const openQuickView = (id: string) => {
+    quickViewOpener.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setQuickViewId(id);
+    setQuickViewOpen(true);
+  };
 
   // The buyer's last filters come back. Filters are kept out of the URL,
   // so a link left over from when they were in it is tidied away.
@@ -1056,6 +1096,8 @@ export default function BrowseSlabsPage() {
             onChange={handleProductSelection}
             country={filters.country}
             counts={lotCounts}
+            slabs={searchSlabs}
+            onOpenSlab={openQuickView}
             loading={loading}
           />
         </div>
@@ -1233,10 +1275,7 @@ export default function BrowseSlabsPage() {
             <ListingCard
               key={listing.id}
               listing={listing}
-              onQuickView={() => {
-                setQuickViewId(listing.id);
-                setQuickViewOpen(true);
-              }}
+              onQuickView={() => openQuickView(listing.id)}
             />
           ))}
         </div>
@@ -1246,6 +1285,10 @@ export default function BrowseSlabsPage() {
         <SheetContent
           side="right"
           showCloseButton={false}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            quickViewOpener.current?.focus({ preventScroll: true });
+          }}
           className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-lg"
         >
           {quickViewListing && (

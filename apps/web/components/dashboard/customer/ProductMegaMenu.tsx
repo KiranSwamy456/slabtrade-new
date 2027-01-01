@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import {
   Boxes,
@@ -17,6 +18,7 @@ import {
   ChevronRight,
   Droplets,
   Gem,
+  ImageOff,
   Layers,
   Search,
   X,
@@ -68,6 +70,9 @@ const HOVER_DELAY_MS = 150;
 /** Grace period after the pointer leaves, for diagonal moves. */
 const CLOSE_DELAY_MS = 200;
 const SEARCH_LIMIT = 12;
+/** Fewer suggestions when slabs match too, so both show without scrolling. */
+const SEARCH_LIMIT_WITH_SLABS = 4;
+const SLAB_LIMIT = 5;
 const IN_STOCK_LIMIT = 12;
 
 const CATEGORY_ICONS: Partial<Record<ProductCategory, LucideIcon>> = {
@@ -90,12 +95,26 @@ type SearchEntry = {
   count: number;
 };
 
+/** A slab lot that can be found in the search box. */
+export type SearchSlab = {
+  id: string;
+  name: string;
+  /** Shown under the name and searched too, e.g. "Granite · Polished". */
+  details: string;
+  price: string;
+  imageUrl?: string;
+  /** True when the country, port or finish filter leaves this lot out. */
+  filteredOut: boolean;
+};
+
 interface ProductMegaMenuProps {
   value: ProductSelection;
   onChange: (next: ProductSelection) => void;
   /** Limits each sub-product's materials to this country, as the filter does. */
   country?: Country | "";
   counts: LotCounts;
+  slabs: SearchSlab[];
+  onOpenSlab: (id: string) => void;
   /** True while listings load; counts are hidden until then. */
   loading?: boolean;
 }
@@ -110,6 +129,8 @@ export function ProductMegaMenu({
   onChange,
   country,
   counts,
+  slabs,
+  onOpenSlab,
   loading,
 }: ProductMegaMenuProps) {
   const [openCategory, setOpenCategory] = useState<ProductCategory | null>(
@@ -193,7 +214,7 @@ export function ProductMegaMenu({
     return entries;
   }, [counts, materialsBySub]);
 
-  const results = useMemo(() => {
+  const suggestions = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
     if (words.length === 0) {
@@ -211,7 +232,8 @@ export function ProductMegaMenu({
           return [];
         }
 
-        // Name starts with the search, then name contains it, then path only.
+        // In stock first. Then: name starts with the search, name contains it,
+        // path only.
         const rank = label.startsWith(phrase)
           ? 0
           : label.includes(phrase)
@@ -219,7 +241,7 @@ export function ProductMegaMenu({
             : 2;
 
         return [
-          { entry, score: rank * 10 + entry.level - (entry.count ? 5 : 0) },
+          { entry, score: rank * 10 + entry.level - (entry.count ? 100 : 0) },
         ];
       })
       .sort(
@@ -229,6 +251,42 @@ export function ProductMegaMenu({
       .slice(0, SEARCH_LIMIT)
       .map((result) => result.entry);
   }, [query, searchIndex]);
+
+  const { matchingSlabs, hiddenSlabCount } = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+
+    if (words.length === 0) {
+      return { matchingSlabs: [], hiddenSlabCount: 0 };
+    }
+
+    const phrase = words.join(" ");
+    const nameRank = (slab: SearchSlab) => {
+      const name = slab.name.toLowerCase();
+
+      return name.startsWith(phrase) ? 0 : name.includes(phrase) ? 1 : 2;
+    };
+
+    const matching = slabs.filter((slab) => {
+      const haystack = `${slab.name} ${slab.details}`.toLowerCase();
+
+      return words.every((word) => haystack.includes(word));
+    });
+    const visible = matching.filter((slab) => !slab.filteredOut);
+
+    return {
+      matchingSlabs: visible.sort((a, b) => nameRank(a) - nameRank(b)),
+      hiddenSlabCount: matching.length - visible.length,
+    };
+  }, [query, slabs]);
+
+  // One list for the arrow keys: the suggestions, then the slabs.
+  const results =
+    matchingSlabs.length > 0
+      ? suggestions.slice(0, SEARCH_LIMIT_WITH_SLABS)
+      : suggestions;
+  const slabResults = matchingSlabs.slice(0, SLAB_LIMIT);
+  const optionCount = results.length + slabResults.length;
+  const optionId = (index: number) => `${resultsId}-${index}`;
 
   const clearTimer = (timer: { current: number | undefined }) => {
     if (timer.current !== undefined) {
@@ -281,6 +339,19 @@ export function ProductMegaMenu({
     closePanel();
     setQuery("");
     setSearchOpen(false);
+  };
+
+  const openSlab = (id: string) => {
+    // The focus returns to the search box when the slab is closed, so its
+    // results show again. Not on touch screens, where the keyboard would too.
+    if (pointerType.current === "mouse") {
+      searchRef.current?.focus();
+    } else {
+      searchRef.current?.blur();
+    }
+
+    setSearchOpen(false);
+    onOpenSlab(id);
   };
 
   const focusInPanel = (selector: string) => {
@@ -471,21 +542,33 @@ export function ProductMegaMenu({
 
   // ---- Search -------------------------------------------------------------
 
+  const highlightWithKeys = (index: number) => {
+    setHighlighted(index);
+    document.getElementById(optionId(index))?.scrollIntoView({
+      block: "nearest",
+    });
+  };
+
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setSearchOpen(true);
-      setHighlighted((index) => Math.min(index + 1, results.length - 1));
+      highlightWithKeys(
+        Math.max(0, Math.min(highlighted + 1, optionCount - 1)),
+      );
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setHighlighted((index) => Math.max(index - 1, 0));
+      highlightWithKeys(Math.max(highlighted - 1, 0));
     } else if (event.key === "Enter") {
       event.preventDefault();
       const result = results[highlighted];
+      const slab = slabResults[highlighted - results.length];
 
       if (result) {
         select(result.selection);
         searchRef.current?.blur();
+      } else if (slab) {
+        openSlab(slab.id);
       }
     } else if (event.key === "Escape") {
       setQuery("");
@@ -656,10 +739,15 @@ export function ProductMegaMenu({
                     ref={searchRef}
                     type="search"
                     role="combobox"
-                    aria-expanded={searchOpen && results.length > 0}
+                    aria-expanded={searchOpen && optionCount > 0}
                     aria-controls={resultsId}
+                    aria-activedescendant={
+                      searchOpen && highlighted < optionCount
+                        ? optionId(highlighted)
+                        : undefined
+                    }
                     aria-autocomplete="list"
-                    aria-label="Search products, sub-products and materials"
+                    aria-label="Search products, materials and slabs"
                     value={query}
                     onChange={(event) => {
                       setQuery(event.target.value);
@@ -704,59 +792,128 @@ export function ProductMegaMenu({
                       onOpenAutoFocus={(event) => event.preventDefault()}
                       onCloseAutoFocus={(event) => event.preventDefault()}
                       onInteractOutside={keepOpenInside}
-                      className="z-40 block w-(--radix-popover-trigger-width) overflow-hidden rounded-2xl bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.35)] ring-slate-200 duration-150 data-[side=bottom]:slide-in-from-top-1 data-open:zoom-in-100 lg:w-[26rem]"
+                      className="z-40 block max-h-[min(36rem,max(14rem,calc(var(--radix-popover-content-available-height)-1rem)))] w-(--radix-popover-trigger-width) overflow-y-auto rounded-2xl bg-white p-1.5 shadow-[0_24px_60px_-20px_rgba(15,23,42,0.35)] ring-slate-200 duration-150 data-[side=bottom]:slide-in-from-top-1 data-open:zoom-in-100 lg:w-[26rem]"
                     >
-                      {results.length === 0 ? (
+                      {optionCount === 0 && (
                         <p className="px-3 py-6 text-center text-sm text-slate-500">
                           Nothing matches “{query.trim()}”.
                         </p>
-                      ) : (
-                        results.map((result, index) => (
-                          <Button
-                            variant="unstyled"
-                            key={`${result.level}-${result.path}-${result.label}`}
-                            type="button"
-                            role="option"
-                            aria-selected={index === highlighted}
-                            onPointerEnter={() => setHighlighted(index)}
-                            onClick={() => select(result.selection)}
-                            className={cn(
-                              "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150",
-                              index === highlighted && "bg-primary/[0.07]",
-                            )}
-                          >
-                            <span
+                      )}
+
+                      {results.length > 0 && (
+                        <div role="group" aria-label="Products and materials">
+                          <SearchHeading>Products and materials</SearchHeading>
+                          {results.map((result, index) => (
+                            <Button
+                              variant="unstyled"
+                              key={`${result.level}-${result.path}-${result.label}`}
+                              type="button"
+                              role="option"
+                              id={optionId(index)}
+                              aria-selected={index === highlighted}
+                              onPointerEnter={() => setHighlighted(index)}
+                              onClick={() => select(result.selection)}
                               className={cn(
-                                "flex size-8 shrink-0 items-center justify-center rounded-lg",
-                                result.level === 3
-                                  ? "bg-slate-100 text-slate-500"
-                                  : "bg-primary/10 text-primary",
+                                "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150",
+                                index === highlighted && "bg-primary/[0.07]",
                               )}
                             >
-                              {(() => {
-                                const Icon = result.selection.productCategory
-                                  ? categoryIcon(
-                                      result.selection.productCategory,
-                                    )
-                                  : Boxes;
-                                return <Icon className="size-4" />;
-                              })()}
+                              <span
+                                className={cn(
+                                  "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                                  result.level === 3
+                                    ? "bg-slate-100 text-slate-500"
+                                    : "bg-primary/10 text-primary",
+                                )}
+                              >
+                                {(() => {
+                                  const Icon = result.selection.productCategory
+                                    ? categoryIcon(
+                                        result.selection.productCategory,
+                                      )
+                                    : Boxes;
+                                  return <Icon className="size-4" />;
+                                })()}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-medium text-slate-900">
+                                  {result.label}
+                                </span>
+                                <span className="block truncate text-xs text-slate-500">
+                                  {result.path}
+                                </span>
+                              </span>
+                              {showCount(result.count) && result.count > 0 && (
+                                <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                  {lotsLabel(result.count)}
+                                </span>
+                              )}
+                            </Button>
+                          ))}
+                        </div>
+                      )}
+
+                      {slabResults.length > 0 && (
+                        <div
+                          role="group"
+                          aria-label="Slabs"
+                          className={cn(
+                            results.length > 0 &&
+                              "mt-1.5 border-t border-slate-100 pt-1.5",
+                          )}
+                        >
+                          <SearchHeading>
+                            Slabs
+                            <span className="font-normal tracking-normal normal-case">
+                              {matchingSlabs.length > slabResults.length
+                                ? `${slabResults.length} of ${matchingSlabs.length} lots`
+                                : lotsLabel(matchingSlabs.length)}
                             </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-slate-900">
-                                {result.label}
-                              </span>
-                              <span className="block truncate text-xs text-slate-500">
-                                {result.path}
-                              </span>
-                            </span>
-                            {showCount(result.count) && result.count > 0 && (
-                              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                                {lotsLabel(result.count)}
-                              </span>
-                            )}
-                          </Button>
-                        ))
+                          </SearchHeading>
+                          {slabResults.map((slab, slabIndex) => {
+                            const index = results.length + slabIndex;
+
+                            return (
+                              <Button
+                                variant="unstyled"
+                                key={slab.id}
+                                type="button"
+                                role="option"
+                                id={optionId(index)}
+                                aria-selected={index === highlighted}
+                                onPointerEnter={() => setHighlighted(index)}
+                                onClick={() => openSlab(slab.id)}
+                                className={cn(
+                                  "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150",
+                                  index === highlighted && "bg-primary/[0.07]",
+                                )}
+                              >
+                                <SlabThumb imageUrl={slab.imageUrl} />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-medium text-slate-900">
+                                    {slab.name}
+                                  </span>
+                                  <span className="line-clamp-2 text-xs text-slate-500">
+                                    {slab.details}
+                                  </span>
+                                </span>
+                                <span className="shrink-0 text-right text-sm font-semibold text-slate-900 tabular-nums">
+                                  {slab.price}
+                                  <span className="block text-[11px] font-normal text-slate-500">
+                                    per slab
+                                  </span>
+                                </span>
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {hiddenSlabCount > 0 && (
+                        <p className="mt-1.5 border-t border-slate-100 px-3 pt-2.5 pb-1.5 text-xs text-slate-500">
+                          {lotsLabel(hiddenSlabCount)} hidden by your Country,
+                          Port or Finish filter.
+                        </p>
                       )}
                     </PopoverContent>
                   )}
@@ -994,6 +1151,35 @@ export function ProductMegaMenu({
         </div>
       </PopoverAnchor>
     </Popover>
+  );
+}
+
+/** The title of a group in the search results. */
+function SearchHeading({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-center justify-between gap-2 px-3 pt-1.5 pb-1 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+      {children}
+    </p>
+  );
+}
+
+function SlabThumb({ imageUrl }: { imageUrl?: string }) {
+  const [broken, setBroken] = useState(false);
+
+  return (
+    <span className="flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 text-slate-400">
+      {imageUrl && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={imageUrl}
+          alt=""
+          className="size-full object-cover"
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <ImageOff className="size-4" />
+      )}
+    </span>
   );
 }
 
