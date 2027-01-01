@@ -787,7 +787,7 @@ function QuickView({ listing }: { listing: MarketplaceSlabListing }) {
 }
 
 const FILTER_TRIGGER_CLASS =
-  "h-9 w-full rounded-xl border-transparent bg-white/85 pr-3 text-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-colors duration-150 hover:bg-white hover:ring-primary/25 data-[state=open]:bg-white data-[state=open]:ring-2 data-[state=open]:ring-primary/40 min-[1400px]:w-60";
+  "h-9 w-full rounded-lg border-transparent bg-white/85 pr-2.5 text-[13px] sm:h-8 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-colors duration-150 hover:bg-white hover:ring-primary/25 data-[state=open]:bg-white data-[state=open]:ring-2 data-[state=open]:ring-primary/40 min-[1400px]:w-54";
 
 /** A filter in use: stands out, and its text stops before the ×. */
 const FILTER_ACTIVE_CLASS =
@@ -827,7 +827,7 @@ function FilterDropdown({
   return (
     <div ref={ref} className="relative">
       <Label className="relative block font-normal select-auto">
-        <span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-xs font-medium text-slate-400">
+        <span className="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2 text-[11px] font-medium text-slate-400">
           {label}
         </span>
         <SearchableSelect
@@ -851,7 +851,7 @@ function FilterDropdown({
           variant="ghost"
           size="icon-xs"
           aria-label={`Clear ${label.toLowerCase()} filter`}
-          className="absolute top-1/2 right-8 -translate-y-1/2 rounded-full text-slate-500 hover:text-slate-900"
+          className="absolute top-1/2 right-7 -translate-y-1/2 rounded-full text-slate-500 hover:text-slate-900"
           onClick={() => {
             onChange("");
             // The × goes away, so the focus moves to the dropdown.
@@ -884,6 +884,11 @@ export default function BrowseSlabsPage() {
   const quickViewOpener = useRef<HTMLElement | null>(null);
 
   const hasFilters = Object.values(filters).some(Boolean);
+  const showProductDropdowns = !!(
+    filters.country ||
+    filters.portOfLoading ||
+    filters.finish
+  );
 
   const filteredListings = useMemo(
     () => listings.filter((listing) => matchesFilters(listing, filters)),
@@ -1203,13 +1208,13 @@ export default function BrowseSlabsPage() {
           />
         </div>
 
-        <div className="relative flex flex-col gap-3 p-3 sm:p-4 min-[1400px]:flex-row min-[1400px]:items-center">
+        <div className="@container relative flex flex-col gap-3 p-3 sm:p-4 min-[1400px]:flex-row min-[1400px]:items-center">
           <SelectionPath
             value={productSelection}
             onChange={handleProductSelection}
           />
 
-          <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 min-[1400px]:ml-auto min-[1400px]:flex min-[1400px]:items-center">
+          <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-3 min-[1400px]:ml-auto min-[1400px]:flex min-[1400px]:items-center">
             <FilterDropdown
               label="Country"
               plural="countries"
@@ -1217,7 +1222,7 @@ export default function BrowseSlabsPage() {
               options={COUNTRIES}
               lots={dropdownLots?.country}
               onChange={(value) => setCountry(value as Country | "")}
-              className="pl-[4.25rem]"
+              className="pl-[3.75rem]"
             />
             <FilterDropdown
               label="Port"
@@ -1226,7 +1231,7 @@ export default function BrowseSlabsPage() {
               options={portOptions}
               lots={dropdownLots?.port}
               onChange={setPort}
-              className="pl-12"
+              className="pl-10"
             />
             <FilterDropdown
               label="Finish"
@@ -1235,14 +1240,14 @@ export default function BrowseSlabsPage() {
               options={FINISHES}
               lots={dropdownLots?.finish}
               onChange={(value) => setFinish(value as Finish | "")}
-              className="pl-14"
+              className="pl-12"
             />
           </div>
         </div>
 
-        {/* Product → sub-product → material, under the filters above. On
+        {/* Product → sub-product → material, once a filter above is picked. On
             small screens the count moves below the dropdowns. */}
-        <div className="relative flex flex-col gap-3 rounded-b-2xl border-t border-primary/10 bg-white/55 p-3 sm:px-4 min-[1400px]:flex-row min-[1400px]:items-center">
+        <div className="@container relative flex flex-col gap-3 rounded-b-2xl border-t border-primary/10 bg-white/55 px-3 py-2 sm:px-4 min-[1400px]:flex-row min-[1400px]:items-center">
           <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500 max-[1400px]:order-last min-[1400px]:justify-start">
             <span aria-live="polite">
               {loading ? (
@@ -1278,39 +1283,41 @@ export default function BrowseSlabsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 min-[1400px]:ml-auto min-[1400px]:flex min-[1400px]:items-center">
-            <FilterDropdown
-              label="Product"
-              plural="products"
-              value={filters.productCategory}
-              options={PRODUCT_CATEGORIES}
-              lots={dropdownLots?.category}
-              onChange={(value) => setCategory(value as ProductCategory | "")}
-              className="pl-[4.25rem]"
-            />
-            <FilterDropdown
-              label="Sub-product"
-              plural="sub-products"
-              value={filters.product}
-              options={
-                filters.productCategory
-                  ? PRODUCT_CATALOG[filters.productCategory]
-                  : ALL_PRODUCTS
-              }
-              lots={dropdownLots?.product}
-              onChange={setProduct}
-              className="pl-[6.25rem]"
-            />
-            <FilterDropdown
-              label="Material"
-              plural="materials"
-              value={filters.material}
-              options={materialOptions}
-              lots={dropdownLots?.material}
-              onChange={setMaterial}
-              className="pl-[4.25rem]"
-            />
-          </div>
+          {showProductDropdowns && (
+            <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-3 min-[1400px]:ml-auto min-[1400px]:flex min-[1400px]:items-center animate-in fade-in-0 duration-150">
+              <FilterDropdown
+                label="Product"
+                plural="products"
+                value={filters.productCategory}
+                options={PRODUCT_CATEGORIES}
+                lots={dropdownLots?.category}
+                onChange={(value) => setCategory(value as ProductCategory | "")}
+                className="pl-[3.75rem]"
+              />
+              <FilterDropdown
+                label="Sub-product"
+                plural="sub-products"
+                value={filters.product}
+                options={
+                  filters.productCategory
+                    ? PRODUCT_CATALOG[filters.productCategory]
+                    : ALL_PRODUCTS
+                }
+                lots={dropdownLots?.product}
+                onChange={setProduct}
+                className="pl-[5.5rem]"
+              />
+              <FilterDropdown
+                label="Material"
+                plural="materials"
+                value={filters.material}
+                options={materialOptions}
+                lots={dropdownLots?.material}
+                onChange={setMaterial}
+                className="pl-[3.75rem]"
+              />
+            </div>
+          )}
         </div>
       </Card>
 
