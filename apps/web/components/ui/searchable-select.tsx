@@ -17,6 +17,15 @@ interface SearchableSelectProps {
   emptyText?: string;
   disabled?: boolean;
   className?: string;
+  /**
+   * How many results each option has. Options with results come first, most
+   * first; the rest are greyed out below them and can't be picked.
+   */
+  counts?: Readonly<Record<string, number>>;
+  /** Adds a first row that clears the choice, e.g. "All countries". */
+  allLabel?: string;
+  /** The number shown next to allLabel. */
+  allCount?: number;
   /** Pass with onOpenChange to open or close the list from outside. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -33,6 +42,9 @@ function SearchableSelect({
   emptyText = "No results found.",
   disabled,
   className,
+  counts,
+  allLabel,
+  allCount,
   open: openProp,
   onOpenChange,
 }: SearchableSelectProps) {
@@ -43,13 +55,34 @@ function SearchableSelect({
   const isControlled = openProp !== undefined;
   const open = isControlled ? openProp : internalOpen;
 
-  const filtered = React.useMemo(() => {
+  // `rows` can be picked; `emptyOptions` have no results.
+  const { rows, emptyOptions } = React.useMemo(() => {
     const needle = query.trim().toLowerCase();
-
-    return needle
+    const matching = needle
       ? options.filter((option) => option.toLowerCase().includes(needle))
       : options;
-  }, [options, query]);
+    const hasResults = (option: string) =>
+      !counts || (counts[option] ?? 0) > 0 || option === value;
+    const available = matching.filter(hasResults);
+
+    if (counts) {
+      available.sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0));
+    }
+
+    return {
+      rows: [
+        ...(allLabel && !needle
+          ? [{ value: "", label: allLabel, count: allCount }]
+          : []),
+        ...available.map((option) => ({
+          value: option,
+          label: option,
+          count: counts && (counts[option] ?? 0),
+        })),
+      ],
+      emptyOptions: matching.filter((option) => !hasResults(option)),
+    };
+  }, [options, query, counts, value, allLabel, allCount]);
 
   const setOpen = (next: boolean) => {
     if (!isControlled) {
@@ -62,7 +95,12 @@ function SearchableSelect({
   // The search is cleared on close, so a list opened from outside starts empty.
   const handleOpenChange = (next: boolean) => {
     if (next) {
-      setHighlighted(Math.max(0, options.indexOf(value)));
+      setHighlighted(
+        Math.max(
+          0,
+          rows.findIndex((row) => row.value === value),
+        ),
+      );
     } else {
       setQuery("");
       setHighlighted(0);
@@ -81,16 +119,16 @@ function SearchableSelect({
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setHighlighted((index) => Math.min(index + 1, filtered.length - 1));
+      setHighlighted((index) => Math.min(index + 1, rows.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       setHighlighted((index) => Math.max(index - 1, 0));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const option = filtered[highlighted];
+      const row = rows[highlighted];
 
-      if (option) {
-        select(option);
+      if (row) {
+        select(row.value);
       }
     }
   };
@@ -137,28 +175,62 @@ function SearchableSelect({
           </div>
 
           <ul role="listbox" className="max-h-60 overflow-y-auto p-1">
-            {filtered.length === 0 ? (
+            {rows.length === 0 && emptyOptions.length === 0 && (
               <li className="px-2 py-1.5 text-sm text-slate-500">
                 {emptyText}
               </li>
-            ) : (
-              filtered.map((option, index) => (
-                <li
-                  key={option}
-                  role="option"
-                  aria-selected={option === value}
-                  onMouseEnter={() => setHighlighted(index)}
-                  onClick={() => select(option)}
-                  className={cn(
-                    "flex cursor-pointer items-center justify-between rounded-sm px-2 py-1.5 text-sm",
-                    index === highlighted && "bg-slate-100",
-                  )}
-                >
-                  {option}
-                  {option === value && <CheckIcon className="size-4" />}
-                </li>
-              ))
             )}
+
+            {rows.map((row, index) => (
+              <li
+                key={row.value}
+                role="option"
+                aria-selected={row.value === value}
+                onMouseEnter={() => setHighlighted(index)}
+                onClick={() => select(row.value)}
+                className={cn(
+                  "flex cursor-pointer items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm",
+                  index === highlighted && "bg-slate-100",
+                )}
+              >
+                {row.label}
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {row.value === value && <CheckIcon className="size-4" />}
+                  {row.count !== undefined && (
+                    <span className="min-w-6 rounded-full bg-primary/10 px-1.5 py-0.5 text-center text-xs leading-none font-semibold text-primary tabular-nums">
+                      {row.count}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+
+            {emptyOptions.length > 0 && (
+              <li
+                role="presentation"
+                className={cn(
+                  "px-2 pt-2 pb-1 text-xs text-slate-500",
+                  rows.length > 0 && "mt-1 border-t border-slate-100",
+                )}
+              >
+                No matching lots
+              </li>
+            )}
+
+            {emptyOptions.map((option) => (
+              <li
+                key={option}
+                role="option"
+                aria-selected={false}
+                aria-disabled
+                className="flex cursor-not-allowed items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-sm text-slate-400"
+              >
+                {option}
+                <span className="min-w-6 text-center text-xs tabular-nums">
+                  0
+                </span>
+              </li>
+            ))}
           </ul>
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>

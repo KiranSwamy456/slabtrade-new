@@ -3,6 +3,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -138,6 +139,49 @@ function cleanFilters(
       : "",
   };
 }
+
+const matchesFilters = (
+  listing: MarketplaceSlabListing,
+  filters: BrowseFilters,
+) =>
+  (!filters.country || listing.country === filters.country) &&
+  (!filters.portOfLoading || listing.portOfLoading === filters.portOfLoading) &&
+  (!filters.productCategory ||
+    listing.productCategory === filters.productCategory) &&
+  (!filters.product || listing.product === filters.product) &&
+  (!filters.material || listing.materialName === filters.material) &&
+  (!filters.finish || listing.finish === filters.finish);
+
+/** Lots per option of one dropdown, and the total when it is set to "All". */
+function countLots(
+  listings: MarketplaceSlabListing[],
+  filters: BrowseFilters,
+  optionOf: (listing: MarketplaceSlabListing) => string | null | undefined,
+) {
+  const counts: Record<string, number> = {};
+  let total = 0;
+
+  for (const listing of listings) {
+    if (!matchesFilters(listing, filters)) {
+      continue;
+    }
+
+    const option = optionOf(listing);
+    total += 1;
+
+    if (option) {
+      counts[option] = (counts[option] ?? 0) + 1;
+    }
+  }
+
+  return { counts, total };
+}
+
+const ALL_PORTS: readonly string[] = Object.values(COUNTRY_PORTS).flat();
+
+/** Every port belongs to one country, so a port is enough to know it. */
+const countryOfPort = (port: string): Country | "" =>
+  COUNTRIES.find((country) => isOneOf(port, COUNTRY_PORTS[country])) ?? "";
 
 const COLOR_BADGE_STYLES: Record<
   MarketplaceSlabListing["colorCategory"],
@@ -723,49 +767,55 @@ function QuickView({ listing }: { listing: MarketplaceSlabListing }) {
 const FILTER_TRIGGER_CLASS =
   "h-9 w-full rounded-xl border-transparent bg-white/85 pr-3 text-sm shadow-[0_1px_2px_rgba(15,23,42,0.04)] ring-1 ring-slate-200/80 transition-colors duration-150 hover:bg-white hover:ring-primary/25 data-[state=open]:bg-white data-[state=open]:ring-2 data-[state=open]:ring-primary/40 lg:w-48";
 
+/** A filter in use: stands out, and its text stops before the ×. */
+const FILTER_ACTIVE_CLASS =
+  "bg-white font-medium ring-primary/40 [&>span]:mr-6";
+
 /**
  * A compact dropdown with its label shown inside the left edge. The label
  * also gives the dropdown its accessible name ("Country", not "All").
+ * A chosen filter gets a × to clear it, kept outside the label so it isn't
+ * read as part of that name.
  */
 function InlineFilter({
   label,
+  active,
+  onClear,
   children,
 }: {
   label: string;
+  active: boolean;
+  onClear: () => void;
   children: ReactNode;
 }) {
-  return (
-    <Label className="relative block font-normal select-auto">
-      <span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-xs font-medium text-slate-400">
-        {label}
-      </span>
-      {children}
-    </Label>
-  );
-}
+  const ref = useRef<HTMLDivElement>(null);
 
-/** A removable filter, e.g. "Country: India ×". */
-function FilterChip({
-  label,
-  value,
-  onRemove,
-}: {
-  label: string;
-  value: string;
-  onRemove: () => void;
-}) {
   return (
-    <Button
-      variant="unstyled"
-      type="button"
-      onClick={onRemove}
-      aria-label={`Remove ${label.toLowerCase()} filter: ${value}`}
-      className="inline-flex h-7 items-center gap-1 rounded-full bg-white pr-1.5 pl-2.5 text-xs text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.05)] ring-1 ring-primary/20 transition-colors duration-150 animate-in fade-in-0 hover:bg-primary/5 hover:ring-primary/40 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:outline-none"
-    >
-      <span className="text-slate-400">{label}:</span>
-      <span className="font-medium">{value}</span>
-      <X className="size-3.5 text-slate-400" />
-    </Button>
+    <div ref={ref} className="relative">
+      <Label className="relative block font-normal select-auto">
+        <span className="pointer-events-none absolute top-1/2 left-3 z-10 -translate-y-1/2 text-xs font-medium text-slate-400">
+          {label}
+        </span>
+        {children}
+      </Label>
+      {active && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`Clear ${label.toLowerCase()} filter`}
+          className="absolute top-1/2 right-8 -translate-y-1/2 rounded-full text-slate-500 hover:text-slate-900"
+          onClick={() => {
+            onClear();
+            // The × goes away, so the focus moves to the dropdown.
+            ref.current
+              ?.querySelector<HTMLElement>("[role=combobox]")
+              ?.focus({ preventScroll: true });
+          }}
+        >
+          <X className="size-3.5" />
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -786,18 +836,7 @@ export default function BrowseSlabsPage() {
   const hasFilters = Object.values(filters).some(Boolean);
 
   const filteredListings = useMemo(
-    () =>
-      listings.filter(
-        (listing) =>
-          (!filters.country || listing.country === filters.country) &&
-          (!filters.portOfLoading ||
-            listing.portOfLoading === filters.portOfLoading) &&
-          (!filters.productCategory ||
-            listing.productCategory === filters.productCategory) &&
-          (!filters.product || listing.product === filters.product) &&
-          (!filters.material || listing.materialName === filters.material) &&
-          (!filters.finish || listing.finish === filters.finish),
-      ),
+    () => listings.filter((listing) => matchesFilters(listing, filters)),
     [listings, filters],
   );
 
@@ -810,18 +849,68 @@ export default function BrowseSlabsPage() {
   const handleProductSelection = (selection: ProductSelection) =>
     setFilters((previous) => ({ ...previous, ...selection }));
 
+  const setCountry = (country: Country | "") =>
+    setFilters((previous) => ({
+      ...previous,
+      country,
+      portOfLoading: country === previous.country ? previous.portOfLoading : "",
+    }));
+
+  const setPort = (port: string) =>
+    setFilters((previous) => ({
+      ...previous,
+      country: port ? countryOfPort(port) : previous.country,
+      portOfLoading: port,
+    }));
+
+  const setFinish = (finish: Finish | "") =>
+    setFilters((previous) => ({ ...previous, finish }));
+
+  // Each dropdown counts the lots that match all the *other* filters, so the
+  // number next to an option is how many slabs picking it will show.
+  const dropdownLots = useMemo(
+    () => ({
+      // Picking a country clears the port, so the port is left out here too.
+      country: countLots(
+        listings,
+        { ...filters, country: "", portOfLoading: "" },
+        (listing) => listing.country,
+      ),
+      port: countLots(
+        listings,
+        { ...filters, portOfLoading: "" },
+        (listing) => listing.portOfLoading,
+      ),
+      finish: countLots(
+        listings,
+        { ...filters, finish: "" },
+        (listing) => listing.finish,
+      ),
+    }),
+    [listings, filters],
+  );
+
+  // With no country picked, only ports that have lots: all 53 is too many.
+  const portOptions = filters.country
+    ? COUNTRY_PORTS[filters.country]
+    : loading
+      ? ALL_PORTS
+      : ALL_PORTS.filter((port) => dropdownLots.port.counts[port]);
+
   // Lot counts for the product menu, from lots that match the other filters,
   // so each number is what the buyer would see after picking it.
   const lotCounts = useMemo(() => {
     const counts: LotCounts = { category: {}, product: {}, material: {} };
 
+    const otherFilters: BrowseFilters = {
+      ...EMPTY_FILTERS,
+      country: filters.country,
+      portOfLoading: filters.portOfLoading,
+      finish: filters.finish,
+    };
+
     for (const listing of listings) {
-      if (
-        (filters.country && listing.country !== filters.country) ||
-        (filters.portOfLoading &&
-          listing.portOfLoading !== filters.portOfLoading) ||
-        (filters.finish && listing.finish !== filters.finish)
-      ) {
+      if (!matchesFilters(listing, otherFilters)) {
         continue;
       }
 
@@ -932,30 +1021,6 @@ export default function BrowseSlabsPage() {
 
   const clearAllFilters = () => setFilters(EMPTY_FILTERS);
 
-  const filterChips = [
-    filters.country && {
-      label: "Country",
-      value: filters.country,
-      remove: () =>
-        setFilters((previous) => ({
-          ...previous,
-          country: "",
-          portOfLoading: "",
-        })),
-    },
-    filters.portOfLoading && {
-      label: "Port",
-      value: filters.portOfLoading,
-      remove: () =>
-        setFilters((previous) => ({ ...previous, portOfLoading: "" })),
-    },
-    filters.finish && {
-      label: "Finish",
-      value: filters.finish,
-      remove: () => setFilters((previous) => ({ ...previous, finish: "" })),
-    },
-  ].filter((chip) => !!chip);
-
   const quickViewListing = listings.find(
     (listing) => listing.id === quickViewId,
   );
@@ -1002,91 +1067,95 @@ export default function BrowseSlabsPage() {
           />
 
           <div className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 lg:ml-auto lg:flex lg:items-center">
-            <InlineFilter label="Country">
+            <InlineFilter
+              label="Country"
+              active={!!filters.country}
+              onClear={() => setCountry("")}
+            >
               <SearchableSelect
                 value={filters.country}
-                onValueChange={(value) =>
-                  setFilters((previous) => ({
-                    ...previous,
-                    country: value as Country,
-                    portOfLoading: "",
-                    material: "",
-                  }))
-                }
+                onValueChange={(value) => setCountry(value as Country | "")}
                 options={COUNTRIES}
+                counts={loading ? undefined : dropdownLots.country.counts}
+                allLabel="All countries"
+                allCount={loading ? undefined : dropdownLots.country.total}
                 placeholder="All"
                 searchPlaceholder="Search countries..."
-                className={cn(FILTER_TRIGGER_CLASS, "pl-[4.25rem]")}
+                className={cn(
+                  FILTER_TRIGGER_CLASS,
+                  "pl-[4.25rem]",
+                  filters.country && FILTER_ACTIVE_CLASS,
+                )}
               />
             </InlineFilter>
 
-            <InlineFilter label="Port">
+            <InlineFilter
+              label="Port"
+              active={!!filters.portOfLoading}
+              onClear={() => setPort("")}
+            >
               <SearchableSelect
                 value={filters.portOfLoading}
-                onValueChange={(value) =>
-                  setFilters((previous) => ({
-                    ...previous,
-                    portOfLoading: value,
-                  }))
-                }
-                options={filters.country ? COUNTRY_PORTS[filters.country] : []}
-                placeholder={filters.country ? "All" : "Pick a country"}
+                onValueChange={setPort}
+                options={portOptions}
+                counts={loading ? undefined : dropdownLots.port.counts}
+                allLabel="All ports"
+                allCount={loading ? undefined : dropdownLots.port.total}
+                placeholder="All"
                 searchPlaceholder="Search ports..."
-                disabled={!filters.country}
-                className={cn(FILTER_TRIGGER_CLASS, "pl-12")}
+                className={cn(
+                  FILTER_TRIGGER_CLASS,
+                  "pl-12",
+                  filters.portOfLoading && FILTER_ACTIVE_CLASS,
+                )}
               />
             </InlineFilter>
 
-            <InlineFilter label="Finish">
+            <InlineFilter
+              label="Finish"
+              active={!!filters.finish}
+              onClear={() => setFinish("")}
+            >
               <SearchableSelect
                 value={filters.finish}
-                onValueChange={(value) =>
-                  setFilters((previous) => ({
-                    ...previous,
-                    finish: value as Finish,
-                  }))
-                }
+                onValueChange={(value) => setFinish(value as Finish | "")}
                 options={FINISHES}
+                counts={loading ? undefined : dropdownLots.finish.counts}
+                allLabel="All finishes"
+                allCount={loading ? undefined : dropdownLots.finish.total}
                 placeholder="All"
                 searchPlaceholder="Search finishes..."
-                className={cn(FILTER_TRIGGER_CLASS, "pl-14")}
+                className={cn(
+                  FILTER_TRIGGER_CLASS,
+                  "pl-14",
+                  filters.finish && FILTER_ACTIVE_CLASS,
+                )}
               />
             </InlineFilter>
           </div>
         </div>
 
         <div className="relative flex flex-col gap-2 rounded-b-2xl border-t border-primary/10 bg-white/55 px-3 py-2 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <span aria-live="polite">
-              {loading ? (
-                "Loading lots…"
-              ) : hasFilters ? (
-                <>
-                  Showing{" "}
-                  <strong className="font-semibold text-slate-800">
-                    {filteredListings.length}
-                  </strong>{" "}
-                  of {listings.length} {listings.length === 1 ? "lot" : "lots"}
-                </>
-              ) : (
-                <>
-                  <strong className="font-semibold text-slate-800">
-                    {listings.length}
-                  </strong>{" "}
-                  {listings.length === 1 ? "lot" : "lots"} available
-                </>
-              )}
-            </span>
-
-            {filterChips.map((chip) => (
-              <FilterChip
-                key={chip.label}
-                label={chip.label}
-                value={chip.value}
-                onRemove={chip.remove}
-              />
-            ))}
-          </div>
+          <span aria-live="polite">
+            {loading ? (
+              "Loading lots…"
+            ) : hasFilters ? (
+              <>
+                Showing{" "}
+                <strong className="font-semibold text-slate-800">
+                  {filteredListings.length}
+                </strong>{" "}
+                of {listings.length} {listings.length === 1 ? "lot" : "lots"}
+              </>
+            ) : (
+              <>
+                <strong className="font-semibold text-slate-800">
+                  {listings.length}
+                </strong>{" "}
+                {listings.length === 1 ? "lot" : "lots"} available
+              </>
+            )}
+          </span>
 
           {hasFilters && (
             <Button
