@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import {
   AlertDialog,
@@ -515,30 +516,42 @@ export default function CartPage() {
             </Card>
 
             <Card className="space-y-3 border border-slate-200 p-4 shadow-sm ring-0">
-              <h3 className="text-sm font-semibold text-slate-900">
+              <h3
+                id="payment-method"
+                className="text-sm font-semibold text-slate-900"
+              >
                 Payment method
               </h3>
 
-              <div className="grid grid-cols-2 gap-2">
+              <RadioGroup
+                aria-labelledby="payment-method"
+                value={paymentMethod}
+                onValueChange={(value) =>
+                  setPaymentMethod(value as typeof paymentMethod)
+                }
+                disabled={loading}
+                className="grid-cols-2"
+              >
                 {PAYMENT_METHOD_OPTIONS.map((option) => (
-                  <button
+                  <Label
                     key={option.value}
-                    type="button"
                     className={cn(
-                      "rounded-md border border-slate-200 bg-white px-2.5 py-2 text-left transition-colors hover:border-blue-300",
+                      "relative block content-center rounded-md border border-slate-200 bg-white px-2.5 py-2 text-left text-[length:inherit] leading-[inherit] font-normal transition-colors hover:border-blue-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-300",
                       paymentMethod === option.value &&
                         "border-blue-600 bg-blue-50 shadow-[0_0_0_1px_#2563eb] hover:border-blue-600",
                     )}
-                    onClick={() => setPaymentMethod(option.value)}
-                    disabled={loading}
                   >
+                    <RadioGroupItem
+                      value={option.value}
+                      className="absolute sr-only"
+                    />
                     <strong className="text-xs text-slate-900">
                       {option.label}
                     </strong>
                     <p className="text-[11px] text-slate-500">{option.hint}</p>
-                  </button>
+                  </Label>
                 ))}
-              </div>
+              </RadioGroup>
             </Card>
 
             <Card className="space-y-3 border border-slate-200 p-4 shadow-sm ring-0">

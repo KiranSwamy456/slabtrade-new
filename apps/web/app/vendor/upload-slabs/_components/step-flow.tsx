@@ -88,7 +88,8 @@ export function StepProgress({
                 </span>
               )}
 
-              <button
+              <Button
+                variant="unstyled"
                 type="button"
                 onClick={() => onOpen(step.key)}
                 aria-current={current ? "step" : undefined}
@@ -133,7 +134,7 @@ export function StepProgress({
                   <span className="sr-only">, </span>
                   {stateText}
                 </span>
-              </button>
+              </Button>
             </li>
           );
         })}
@@ -200,7 +201,8 @@ export function StepCard({
         />
       )}
 
-      <button
+      <Button
+        variant="unstyled"
         type="button"
         id={`${meta.id}-header`}
         aria-expanded={open}
@@ -279,7 +281,7 @@ export function StepCard({
             )}
           />
         </span>
-      </button>
+      </Button>
 
       <AnimatePresence initial={false}>
         {open && (

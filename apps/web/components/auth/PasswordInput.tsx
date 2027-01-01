@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,8 @@ export function PasswordInput({
         {...props}
       />
 
-      <button
+      <Button
+        variant="unstyled"
         type="button"
         tabIndex={-1}
         onClick={() => setVisible((previous) => !previous)}
@@ -34,7 +36,7 @@ export function PasswordInput({
         <span className="sr-only">
           {visible ? "Hide password" : "Show password"}
         </span>
-      </button>
+      </Button>
     </div>
   );
 }

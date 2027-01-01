@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { TrendingUp } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { TrendPoint } from "@/components/dashboard/vendor/vendor-metrics";
@@ -50,7 +51,8 @@ export function ListingsTrendChart({ data }: ListingsTrendChartProps) {
                 const isActive = active === index;
 
                 return (
-                  <button
+                  <Button
+                    variant="unstyled"
                     type="button"
                     key={point.key}
                     onMouseEnter={() => setActive(index)}
@@ -80,7 +82,7 @@ export function ListingsTrendChart({ data }: ListingsTrendChartProps) {
                         height: `${Math.max(heightPercent, point.count > 0 ? 8 : 2)}%`,
                       }}
                     />
-                  </button>
+                  </Button>
                 );
               })}
             </div>

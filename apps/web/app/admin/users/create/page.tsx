@@ -12,6 +12,7 @@ import { authStorage } from "@/lib/auth/auth-storage";
 import { Button } from "@/components/ui/button";
 import { LoadingButton } from "@/components/ui/loading-button";
 import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import {
@@ -329,7 +330,10 @@ export default function CreateUserPage() {
 
             <section className="border-b border-slate-200 p-7 px-8 max-[700px]:p-5">
               <div className="mb-[22px]">
-                <h2 className="text-lg font-semibold text-slate-900">
+                <h2
+                  id="account-role"
+                  className="text-lg font-semibold text-slate-900"
+                >
                   Account role
                 </h2>
                 <p className="mt-[5px] text-sm text-slate-500">
@@ -337,28 +341,35 @@ export default function CreateUserPage() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-4 gap-3.5 max-[900px]:grid-cols-2 max-[420px]:grid-cols-1">
+              <RadioGroup
+                aria-labelledby="account-role"
+                value={formData.role}
+                onValueChange={(role) => {
+                  handleChange("role", role);
+
+                  if (
+                    role === "Vendor" &&
+                    !VENDOR_COUNTRIES.includes(formData.country)
+                  ) {
+                    handleChange("country", "");
+                  }
+                }}
+                disabled={loading}
+                className="grid-cols-4 gap-3.5 max-[900px]:grid-cols-2 max-[420px]:grid-cols-1"
+              >
                 {ROLE_OPTIONS.map((role) => (
-                  <button
+                  <Label
                     key={role.value}
-                    type="button"
                     className={cn(
-                      "flex items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-blue-300",
+                      "relative flex items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-3.5 text-left text-[length:inherit] leading-[inherit] font-normal transition-colors hover:border-blue-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-300",
                       formData.role === role.value &&
                         "border-blue-600 bg-blue-50 shadow-[0_0_0_1px_#2563eb] hover:border-blue-600",
                     )}
-                    onClick={() => {
-                      handleChange("role", role.value);
-
-                      if (
-                        role.value === "Vendor" &&
-                        !VENDOR_COUNTRIES.includes(formData.country)
-                      ) {
-                        handleChange("country", "");
-                      }
-                    }}
-                    disabled={loading}
                   >
+                    <RadioGroupItem
+                      value={role.value}
+                      className="absolute sr-only"
+                    />
                     <div
                       className={cn(
                         "flex size-[22px] shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-bold text-white",
@@ -378,9 +389,9 @@ export default function CreateUserPage() {
                         {role.description}
                       </p>
                     </div>
-                  </button>
+                  </Label>
                 ))}
-              </div>
+              </RadioGroup>
 
               {errors.role && (
                 <small className="mt-2 block text-xs text-red-600">
@@ -455,13 +466,14 @@ export default function CreateUserPage() {
                       className="h-9 pr-[70px]"
                     />
 
-                    <button
+                    <Button
+                      variant="unstyled"
                       type="button"
                       className="absolute top-1/2 right-2.5 -translate-y-1/2 text-xs font-semibold text-blue-600"
                       onClick={() => setShowPassword((previous) => !previous)}
                     >
                       {showPassword ? "Hide" : "Show"}
-                    </button>
+                    </Button>
                   </div>
 
                   {errors.password && (
@@ -492,7 +504,8 @@ export default function CreateUserPage() {
                       className="h-9 pr-[70px]"
                     />
 
-                    <button
+                    <Button
+                      variant="unstyled"
                       type="button"
                       className="absolute top-1/2 right-2.5 -translate-y-1/2 text-xs font-semibold text-blue-600"
                       onClick={() =>
@@ -500,7 +513,7 @@ export default function CreateUserPage() {
                       }
                     >
                       {showConfirmPassword ? "Hide" : "Show"}
-                    </button>
+                    </Button>
                   </div>
 
                   {errors.confirmPassword && (

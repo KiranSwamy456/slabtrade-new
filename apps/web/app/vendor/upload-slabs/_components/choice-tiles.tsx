@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, CircleAlert, Search, SearchX } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -223,7 +224,8 @@ export function ChoiceTiles({
               : `No ${noun} to choose from.`}
           </p>
           {searching && (
-            <button
+            <Button
+              variant="unstyled"
               type="button"
               onClick={() => setQuery("")}
               className={cn(
@@ -232,13 +234,14 @@ export function ChoiceTiles({
               )}
             >
               Clear search
-            </button>
+            </Button>
           )}
         </div>
       )}
 
       {hidden > 0 && (
-        <button
+        <Button
+          variant="unstyled"
           type="button"
           onClick={() => setLimit((current) => current + pageSize * 2)}
           className={cn(
@@ -248,7 +251,7 @@ export function ChoiceTiles({
         >
           Show more
           <span className="font-normal text-slate-500">({hidden} more)</span>
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -292,7 +295,8 @@ export function FieldGroup({
 
   return (
     <div>
-      <button
+      <Button
+        variant="unstyled"
         type="button"
         id={`${id}-toggle`}
         aria-expanded={unavailable ? undefined : open}
@@ -341,7 +345,7 @@ export function FieldGroup({
             />
           </span>
         )}
-      </button>
+      </Button>
 
       {error && (
         <p className="flex items-center gap-1.5 px-3 pb-2 text-xs text-rose-600">

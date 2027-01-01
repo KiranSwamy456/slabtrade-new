@@ -2,6 +2,7 @@
 
 import { Minus, Plus } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { SlabStack } from "./stone-visuals";
@@ -61,7 +62,8 @@ export function SlabCountStepper({
         aria-labelledby={labelledBy}
         className="flex items-stretch divide-x divide-slate-200 rounded-lg border border-slate-300 bg-white shadow-xs"
       >
-        <button
+        <Button
+          variant="unstyled"
           type="button"
           id={`${id}-fewer`}
           onClick={() => step(-1)}
@@ -70,7 +72,7 @@ export function SlabCountStepper({
           className={cn(buttonClass, "rounded-l-[7px]")}
         >
           <Minus className="size-3.5" />
-        </button>
+        </Button>
 
         <output
           id={id}
@@ -85,7 +87,8 @@ export function SlabCountStepper({
           </span>
         </output>
 
-        <button
+        <Button
+          variant="unstyled"
           type="button"
           id={`${id}-more`}
           onClick={() => step(1)}
@@ -94,7 +97,7 @@ export function SlabCountStepper({
           className={cn(buttonClass, "rounded-r-[7px]")}
         >
           <Plus className="size-3.5" />
-        </button>
+        </Button>
       </div>
 
       <SlabStack

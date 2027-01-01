@@ -2041,7 +2041,7 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
             </span>
           </div>
 
-          <input
+          <Input
             ref={fileInputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
@@ -2065,7 +2065,8 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                 <CloudUpload className="size-4" />
               </span>
               <p className="mt-2 text-[13px] text-slate-600">
-                <button
+                <Button
+                  variant="unstyled"
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={loading}
@@ -2076,7 +2077,7 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                   <span className="hidden pointer-coarse:inline">
                     Tap to add photos
                   </span>
-                </button>
+                </Button>
                 <span className="pointer-coarse:hidden"> or drag and drop</span>
               </p>
               <p className="mt-1 text-xs text-slate-500">
@@ -2096,7 +2097,8 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                       index === 0 && "ring-2 ring-primary",
                     )}
                   >
-                    <button
+                    <Button
+                      variant="unstyled"
                       type="button"
                       onClick={() => setViewerIndex(index)}
                       aria-label={`View photo ${index + 1}`}
@@ -2107,7 +2109,7 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                         alt={`Slab photo ${index + 1}`}
                         className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
-                    </button>
+                    </Button>
 
                     {index === 0 ? (
                       <span className="pointer-events-none absolute top-2 left-2 flex items-center gap-1 rounded-lg bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm">
@@ -2115,7 +2117,8 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                         Cover
                       </span>
                     ) : (
-                      <button
+                      <Button
+                        variant="unstyled"
                         type="button"
                         onClick={() => handleMakeCover(index)}
                         disabled={loading}
@@ -2125,12 +2128,13 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                           <Star className="size-3" />
                           Make cover
                         </span>
-                      </button>
+                      </Button>
                     )}
 
                     <div className="absolute top-1 right-1 flex transition-opacity pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100 pointer-coarse:top-0 pointer-coarse:right-0">
                       {/* On touch screens a tap on the photo already opens it full size. */}
-                      <button
+                      <Button
+                        variant="unstyled"
                         type="button"
                         onClick={() => setViewerIndex(index)}
                         aria-label={`Open photo ${index + 1} full size`}
@@ -2142,8 +2146,9 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                         <span className={PHOTO_CIRCLE_CLASS}>
                           <Maximize2 className="size-3.5" />
                         </span>
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="unstyled"
                         type="button"
                         onClick={() => handleRemoveImage(index)}
                         disabled={loading}
@@ -2158,7 +2163,7 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                         >
                           <X className="size-3.5" />
                         </span>
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -2173,7 +2178,8 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                       dragging && "border-primary bg-primary/5",
                     )}
                   >
-                    <button
+                    <Button
+                      variant="unstyled"
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={loading}
@@ -2181,7 +2187,7 @@ function UploadSlabsForm({ allowed }: { allowed: readonly Country[] }) {
                     >
                       <ImagePlus className="size-5" />
                       <span className="text-xs font-medium">Add more</span>
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
@@ -2712,7 +2718,8 @@ function LivePreview({
       <div className="relative aspect-[4/3] overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-[#0b4a50] via-[#0d5c63] to-[#14786f]">
         {photos.length > 0 ? (
           <>
-            <button
+            <Button
+              variant="unstyled"
               type="button"
               onClick={() => onOpenPhoto(shownIndex)}
               aria-label="Open photo full size"
@@ -2729,7 +2736,7 @@ function LivePreview({
                   View full size
                 </span>
               </span>
-            </button>
+            </Button>
 
             <span className="pointer-events-none absolute top-3 right-3 flex items-center gap-1 rounded-full bg-black/35 px-2.5 py-1 text-[11px] font-semibold text-white ring-1 ring-white/20 backdrop-blur">
               <Images className="size-3.5" />
@@ -2739,7 +2746,8 @@ function LivePreview({
             {photos.length > 1 && (
               <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] gap-1.5 overflow-x-auto rounded-xl bg-black/30 p-1.5 backdrop-blur-md">
                 {photos.map((src, index) => (
-                  <button
+                  <Button
+                    variant="unstyled"
                     key={src}
                     type="button"
                     onClick={() => onShow(index)}
@@ -2752,7 +2760,7 @@ function LivePreview({
                     )}
                   >
                     <img src={src} alt="" className="size-full object-cover" />
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}

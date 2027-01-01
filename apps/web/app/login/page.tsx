@@ -12,6 +12,7 @@ import { authService } from "@/services/auth.service";
 import { authStorage } from "@/lib/auth/auth-storage";
 import { getRoleDashboard } from "@/lib/auth/role-redirect";
 import { LoadingButton } from "@/components/ui/loading-button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -140,9 +141,10 @@ export default function LoginPage() {
               Password
             </Label>
 
-            <button
+            <Button
               type="button"
-              className="text-xs text-[#0d5c63] hover:underline"
+              variant="link"
+              className="h-auto border-0 p-0 text-xs font-normal text-[#0d5c63] underline-offset-auto"
               onClick={() => {
                 toast.info("Forgot password", {
                   description: "Password recovery will be implemented later.",
@@ -151,7 +153,7 @@ export default function LoginPage() {
               disabled={loading}
             >
               Forgot password?
-            </button>
+            </Button>
           </div>
 
           <PasswordInput

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, RotateCw } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import type { SlabListing } from "@/services/slab.service";
 import { cn } from "@/lib/utils";
 
@@ -38,10 +39,15 @@ export function InventorySummary({
         <p className="text-[13px] text-white/75">
           Couldn&apos;t load your inventory.
         </p>
-        <button type="button" onClick={onRetry} className={LINK_CLASS}>
+        <Button
+          variant="unstyled"
+          type="button"
+          onClick={onRetry}
+          className={LINK_CLASS}
+        >
           <RotateCw aria-hidden className="size-3.5" />
           Try again
-        </button>
+        </Button>
       </Shell>
     );
   }

@@ -215,7 +215,8 @@ function SlabImageCarousel({ images, alt }: { images: string[]; alt: string }) {
 
       {total > 1 && (
         <>
-          <button
+          <Button
+            variant="unstyled"
             type="button"
             aria-label="Previous photo"
             onClick={(event) => {
@@ -225,9 +226,10 @@ function SlabImageCarousel({ images, alt }: { images: string[]; alt: string }) {
             className="absolute top-1/2 left-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-slate-900/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
           >
             <ChevronLeft className="size-3.5" />
-          </button>
+          </Button>
 
-          <button
+          <Button
+            variant="unstyled"
             type="button"
             aria-label="Next photo"
             onClick={(event) => {
@@ -237,7 +239,7 @@ function SlabImageCarousel({ images, alt }: { images: string[]; alt: string }) {
             className="absolute top-1/2 right-1.5 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-slate-900/50 text-white opacity-0 transition-opacity group-hover:opacity-100"
           >
             <ChevronRight className="size-3.5" />
-          </button>
+          </Button>
 
           <div className="absolute bottom-1.5 left-1/2 flex -translate-x-1/2 gap-1">
             {images.map((_, dotIndex) => (
